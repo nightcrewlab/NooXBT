@@ -5,193 +5,193 @@
 <h1 align="center">NooXBT</h1>
 
 <p align="center">
-  Windows 10 ve 11 için sistem tepsisinde yaşayan, hafif ve hızlı Bluetooth yöneticisi.<br>
-  <b>Geliştiren:</b> NooXRii · NIGHTCREW &nbsp;|&nbsp; <b>Sürüm:</b> 1.1.0 &nbsp;|&nbsp; <b>Dil:</b> Rust
+  A lightweight, fast Bluetooth manager that lives in the Windows 10 and 11 system tray.<br>
+  <b>Developer:</b> NooXRii · NIGHTCREW &nbsp;|&nbsp; <b>Version:</b> 1.1.0 &nbsp;|&nbsp; <b>Language:</b> Rust
 </p>
 
 <p align="center">
-  🇹🇷 <b>Türkçe</b> &nbsp;·&nbsp; 🇬🇧 <a href="README.en.md">English</a>
+  🇬🇧 <b>English</b> &nbsp;·&nbsp; 🇹🇷 <a href="README.tr.md">Türkçe</a>
 </p>
 
 ---
 
-## 📡 Nedir?
+## 📡 What is it?
 
-NooXBT, Windows'un Ayarlar > Bluetooth sayfasına girmeden aygıtlarını tek tıkla yönetmen için yazıldı. Tepsideki simgeye tıklayınca görev çubuğunun yanında küçük bir panel açılır; odak başka yere geçince panel kapanır ve uygulama tepside sessizce bekler.
+NooXBT lets you manage your Bluetooth devices in one click, without digging through Windows Settings > Bluetooth. Click the tray icon and a small panel opens next to the taskbar; it closes as soon as you click elsewhere, and the app keeps waiting quietly in the tray.
 
-Arayüz, eski bir radyo alıcısının kehribar ekranından esinlenen **"Frekans"** temasını kullanır: sekmeler bir ayar skalası, seçili sekme bir ibre, tarama ise dönen bir radar kadranıdır.
+The interface uses the **"Frequency"** theme, inspired by the amber display of an old radio receiver: the tabs are a tuning scale, the selected tab is a needle, and scanning is a rotating radar dial.
 
-![NooXBT arayüz önizlemesi](docs/onizleme.png)
+![NooXBT interface preview](docs/preview.png)
 
-> Önizleme Linux üzerinde Wine ile alındı; Windows'ta yazı tipleri Bahnschrift, Segoe UI ve Consolas olarak görünür.
-
----
-
-## ⬇️ İndir
-
-[**Releases**](https://github.com/nightcrewlab/NooXBT/releases/latest) sayfasından `NooXBT-Setup-x.y.z.exe` dosyasını indirip çalıştır. Kurulum yönetici izni istemez.
-
-Kurduktan sonra NooXBT kendini **GitHub'dan otomatik ve sessizce günceller**; her yeni sürümde kurulum ekranıyla uğraşmazsın.
+> The preview was captured on Linux with Wine; on Windows the fonts render as Bahnschrift, Segoe UI and Consolas.
 
 ---
 
-## ✨ Özellikler
+## ⬇️ Download
 
-| Özellik | Açıklama |
+Get `NooXBT-Setup-x.y.z.exe` from the [**Releases**](https://github.com/nightcrewlab/NooXBT/releases/latest) page and run it. The installer does not need admin rights.
+
+Once installed, NooXBT **updates itself silently from GitHub**, so you never have to click through an installer again.
+
+---
+
+## ✨ Features
+
+| Feature | Description |
 |---|---|
-| 🔎 **Aktif tarama** | TARA'ya basınca yakındaki yeni aygıtlar listelenir ve radar üzerinde sinyal gücüne göre nokta olarak görünür. Tarama ayarlardaki süre (15/30/60 sn) sonunda kendiliğinden durur. |
-| 🎧 **Eşleşmiş aygıtlar** | Bağlı ve bağlı olmayan aygıtlar ayrı listelenir; aygıt türüne göre simge (kulaklık, fare/klavye, telefon, bilgisayar, saat). |
-| ✂️ **Bağlantıyı kes / Bağlan** | Klasik Bluetooth aygıtlarda (kulaklık, hoparlör vb.) bağlantı kesilip yeniden kurulabilir. |
-| 🗑️ **Unut** | Eşleştirmeyi kaldırır (yanlışlıkla basılmasın diye ikinci tık ister). |
-| 🔋 **Pil göstergesi** | Bağlı aygıt pil bilgisi veriyorsa 5 dilimli gösterge + yüzde; seçilen aralıkta (30 sn - 5 dk) güncellenir. Tepsi ipucunda da görünür. |
-| 📻 **Bluetooth aç / kapat** | Başlıktaki anahtar veya tepsi menüsü ile radyoyu açıp kapatır. |
-| 🌐 **Türkçe / English** | Ayarlar'dan dil seçilir; ilk açılışta Windows'un diline göre otomatik seçilir. Kurulum sihirbazı da iki dilli. |
-| 🔄 **Otomatik güncelleme** | Yeni sürümü GitHub'dan indirip arka planda sessizce kurar, sonra kendini yeniden açar. |
-| 🚀 **Windows ile başlat** | Ayarlardan tek dokunuşla; oturum açılınca tepside sessizce başlar. |
-| 🛡️ **Yönetici modu** | Gerekirse Ayarlar'daki **İZİN VER** ile kendini yönetici olarak yeniden başlatır ve öyle kalır. |
-| 🪶 **Hafif** | Tek exe (~800 KB), bağımlılık yok. Arka planda sürekli tarama yok. |
+| 🔎 **Active scan** | Press SCAN to list nearby new devices; each one appears as a dot on the radar, placed by signal strength. Scanning stops on its own after the time set in Settings (15/30/60 s). |
+| 🎧 **Paired devices** | Connected and disconnected devices are listed separately, with an icon per device type (headphones, mouse/keyboard, phone, computer, watch). |
+| ✂️ **Disconnect / Connect** | Classic Bluetooth devices (headphones, speakers, etc.) can be disconnected and reconnected. |
+| 🗑️ **Forget** | Removes the pairing (asks for a second click so it isn't pressed by accident). |
+| 🔋 **Battery level** | If a connected device reports its battery, you get a 5-segment gauge plus a percentage, refreshed at the chosen interval (30 s – 5 min). Also shown in the tray tooltip. |
+| 📻 **Bluetooth on / off** | Toggle the radio from the switch in the header or the tray menu. |
+| 🌐 **Türkçe / English** | Choose the language in Settings; on first launch it follows the Windows display language. The installer is bilingual too. |
+| 🔄 **Auto update** | Downloads new versions from GitHub, installs them silently in the background and restarts itself. |
+| 🚀 **Start with Windows** | One toggle in Settings; starts quietly in the tray when you sign in. |
+| 🛡️ **Admin mode** | If needed, **ALLOW** in Settings restarts NooXBT as administrator and keeps it that way. |
+| 🪶 **Lightweight** | A single exe (~800 KB), no dependencies, no constant background scanning. |
 
 ---
 
-## 🔄 Otomatik güncelleme nasıl çalışır?
+## 🔄 How auto update works
 
-1. NooXBT açıldıktan 1 dakika sonra ve sonra 6 saatte bir `nightcrewlab/NooXBT` deposunun **en son Release** bilgisine bakar.
-2. Daha yeni bir sürüm varsa, o sürümdeki `NooXBT-Setup-*.exe` dosyasını arka planda indirir.
-3. Panel kapalıysa hemen, açıksa panel kapanınca kurulumu **sessiz modda** (`/S /UPDATE`) çalıştırır: ekranda kurulum sihirbazı çıkmaz.
-4. Kurulum bitince NooXBT tepside yeniden açılır ve "NooXBT güncellendi" bildirimi gösterir. Ayarların ve "Windows ile başlat" tercihin korunur.
+1. One minute after launch, and every 6 hours after that, NooXBT checks the **latest Release** of the `nightcrewlab/NooXBT` repository.
+2. If a newer version exists, it downloads that release's `NooXBT-Setup-*.exe` in the background.
+3. Right away if the panel is closed, or as soon as you close it, it runs the installer in **silent mode** (`/S /UPDATE`): no setup wizard appears on screen.
+4. When the install finishes, NooXBT reopens in the tray and shows a "NooXBT updated" notification. Your settings and your "Start with Windows" choice are kept.
 
-Ayarlar > **GÜNCELLEME** kartından otomatik güncellemeyi kapatabilir veya **ŞİMDİ DENETLE** ile elle denetleyebilirsin. Yalnızca bu deponun Release dosyaları kabul edilir. Kurulum yapılmamış (taşınabilir) kopya kendini güncellemez, sadece yeni sürüm olduğunu söyler.
+You can turn auto update off, or check manually with **CHECK NOW**, from the **UPDATES** card in Settings. Only release files from this repository are accepted. A portable (not installed) copy doesn't update itself; it only tells you a new version is out.
 
-> 1.0.0 sürümünde güncelleyici yoktu: 1.1.0'ı bir kez elle kurman yeterli, sonraki sürümler otomatik gelir.
+> Version 1.0.0 had no updater: install 1.1.0 once by hand and later versions will arrive automatically.
 
-### Yeni sürüm yayınlamak (geliştirici için)
+### Publishing a new version (for developers)
 
-1. `Cargo.toml` içindeki `version` değerini artır (ör. `1.2.0`); istersen `res/app.rc` içindeki sürüm satırlarını da güncelle.
-2. Değişiklikleri gönder ve etiketle:
+1. Bump `version` in `Cargo.toml` (e.g. `1.2.0`); optionally update the version lines in `res/app.rc` too.
+2. Push your changes and tag them:
    ```bat
    git tag v1.2.0
    git push && git push --tags
    ```
-3. `.github/workflows/release.yml` Windows'ta derler, NSIS ile `NooXBT-Setup-1.2.0.exe` üretir ve Release'e ekler. Kurulu tüm NooXBT'ler birkaç saat içinde kendini günceller.
+3. `.github/workflows/release.yml` builds on Windows, produces `NooXBT-Setup-1.2.0.exe` with NSIS and attaches it to the Release. Every installed NooXBT updates itself within a few hours.
 
-Elle yayınlarsan Release'e **`NooXBT-Setup-x.y.z.exe`** adlı dosyayı eklemen yeterli; etiket `vX.Y.Z` biçiminde olmalı.
+If you publish by hand, just attach a file named **`NooXBT-Setup-x.y.z.exe`** to the Release; the tag must look like `vX.Y.Z`.
 
 ---
 
-## 📦 Kaynaktan kurulum paketi oluşturma
+## 📦 Building the installer from source
 
-Klasördeki **`build_setup.bat`** dosyasına çift tıkla. Dosya sırasıyla:
+Double-click **`build_setup.bat`** in the folder. It will:
 
-1. **Rust** kurulu mu bakar, yoksa winget ile kurmayı teklif eder.
-2. **Visual C++ Build Tools** (Rust'ın bağlayıcısı) var mı bakar. Yoksa iki seçenek sunar:
-   - **[V]** Build Tools'u winget ile kurmak (önerilen, ~2-3 GB)
-   - **[G]** Visual Studio gerektirmeyen **GNU araç zinciri** ile derlemek (~300 MB; exe'ye simge gömülmez ama kısayollar yine NooXBT simgesini kullanır)
-3. `cargo build --release` ile `NooXBT.exe`'yi derler.
-4. **NSIS 3** ile kurulum paketini oluşturur (yoksa kurmayı teklif eder).
+1. Check for **Rust**, and offer to install it with winget if it's missing.
+2. Check for **Visual C++ Build Tools** (Rust's linker). If they're missing, you get two choices:
+   - **[V]** Install Build Tools with winget (recommended, ~2–3 GB)
+   - **[G]** Build with the **GNU toolchain**, no Visual Studio needed (~300 MB; the icon isn't embedded in the exe, but shortcuts still use the NooXBT icon)
+3. Build `NooXBT.exe` with `cargo build --release`.
+4. Create the installer with **NSIS 3** (offers to install it if missing).
 
-Her kurulum adımı önce **E/H** sorusuyla onayını ister. Sürüm numarası `Cargo.toml`'dan okunur. Bittiğinde `dist` klasörü açılır:
+Every install step asks for your **Y/N** first (the prompt is in Turkish: **E** = yes, **H** = no). The version number is read from `Cargo.toml`. When it's done, the `dist` folder opens:
 
 ```
 dist/
-├── NooXBT-Setup-1.1.0.exe   ← kurulum
-└── NooXBT.exe               ← taşınabilir sürüm
+├── NooXBT-Setup-1.1.0.exe   ← installer
+└── NooXBT.exe               ← portable version
 ```
 
-### Elle derleme
+### Manual build
 
 ```bat
 cargo build --release
 "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=1.1.0 installer\NooXBT.nsi
 ```
 
-### Kurulum dosyası ne yapar?
+### What the installer does
 
-- Yönetici izni istemez; `%LOCALAPPDATA%\Programs\NooXBT` klasörüne kurar.
-- Windows Türkçe ise Türkçe, değilse İngilizce açılır.
-- Seçenekler: **Windows ile başlat** (varsayılan açık) ve **Masaüstü kısayolu**.
-- Başlat menüsü kısayolu ekler, "Uygulamalar ve özellikler" listesine kaydolur.
-- Kaldırırken uygulamayı kapatır, başlangıç kaydını, yönetici görevini ve `%APPDATA%\NooXBT` ayarlarını temizler.
+- Needs no admin rights; installs to `%LOCALAPPDATA%\Programs\NooXBT`.
+- Opens in Turkish if Windows is Turkish, otherwise in English.
+- Options: **Start with Windows** (on by default) and **Desktop shortcut**.
+- Adds a Start menu shortcut and registers in "Apps & features".
+- On uninstall it closes the app and removes the startup entry, the admin task and the `%APPDATA%\NooXBT` settings.
 
 ---
 
-## 🖱️ Kullanım
+## 🖱️ Usage
 
-| İşlem | Nasıl |
+| Action | How |
 |---|---|
-| Paneli aç / kapat | Tepsi simgesine sol tık (Esc veya panel dışına tık kapatır) |
-| Hızlı menü | Tepsi simgesine sağ tık: Aç · Bluetooth aç/kapat · Aygıt tara · Çıkış |
-| Aygıt işlemleri | AYGITLAR sekmesinde aygıt satırına tıkla → BAĞLANTIYI KES / BAĞLAN / UNUT |
-| Yeni aygıt ekle | TARAMA sekmesi → aygıtı eşleştirme moduna al → TARA → EŞLEŞTİR |
-| Sekme değiştir | Sekme adına tıkla veya klavyede `Tab` |
+| Open / close the panel | Left-click the tray icon (Esc or clicking outside closes it) |
+| Quick menu | Right-click the tray icon: Open · Bluetooth on/off · Scan for devices · Quit |
+| Device actions | Click a device row in the DEVICES tab → DISCONNECT / CONNECT / FORGET |
+| Add a new device | SCAN tab → put the device in pairing mode → SCAN → PAIR |
+| Switch tabs | Click the tab name or press `Tab` |
 
-Eşleştirme sırasında aygıt bir PIN gösteriyorsa panelin alt satırında da görünür; aygıtta onaylaman yeterli.
+If the device shows a PIN while pairing, it also appears on the panel's bottom line; just confirm it on the device.
 
-### Komut satırı
+### Command line
 
-| Parametre | İşlev |
+| Argument | Effect |
 |---|---|
-| `--tray` | Paneli açmadan sadece tepside başlar (Windows ile başlarken kullanılır) |
-| `--lang=tr` / `--lang=en` | Dili o açılış için değiştirir |
-| `--demo=0..4` | Bluetooth'a dokunmadan örnek verilerle arayüz önizlemesi |
+| `--tray` | Start in the tray only, without opening the panel (used when starting with Windows) |
+| `--lang=tr` / `--lang=en` | Change the language for that launch |
+| `--demo=0..4` | Interface preview with sample data, without touching Bluetooth |
 
 ---
 
-## 🛡️ Yönetici izni ne zaman gerekir?
+## 🛡️ When is admin permission needed?
 
-Bluetooth'u açıp kapatmak, taramak, eşleştirmek ve pil okumak **yönetici izni istemez**. Klasik aygıtlarda **bağlantıyı kesme / yeniden bağlama**, Windows'ta aygıtın servislerini kapatıp açarak yapılır ve bazı sistemlerde yönetici izni ister. Böyle bir durumda NooXBT seni otomatik olarak Ayarlar'daki **YÖNETİCİ İZNİ** kartına götürür.
+Turning Bluetooth on/off, scanning, pairing and reading battery levels **don't need admin rights**. For classic devices, **disconnecting / reconnecting** is done by turning the device's services off and on in Windows, which needs admin rights on some systems. When that happens, NooXBT takes you straight to the **ADMIN PERMISSION** card in Settings.
 
-- **İZİN VER:** NooXBT kendini UAC onayıyla yönetici olarak yeniden başlatır ve sonraki açılışlarda da yönetici kalır.
-- Yönetici modunda "Windows ile başlat" açıksa, oturum açılışında UAC sormadan başlaması için Görev Zamanlayıcı'da **NooXBT** adlı bir görev oluşturulur (pille çalışırken de başlar).
-- **NORMAL MODA DÖN:** görevi siler, normal başlangıç kaydına geçer ve uygulamayı yetkisiz olarak yeniden açar.
+- **ALLOW:** NooXBT restarts itself as administrator after a UAC prompt and stays admin on later launches.
+- If "Start with Windows" is on in admin mode, a Task Scheduler task named **NooXBT** is created so it starts at sign-in without a UAC prompt (also on battery power).
+- **BACK TO NORMAL:** deletes the task, switches back to the normal startup entry and reopens the app without admin rights.
 
 ---
 
-## ⚙️ Teknik notlar
+## ⚙️ Technical notes
 
-- **Dil / altyapı:** Rust + resmi `windows` crate. Arayüz Win32 + Direct2D + DirectWrite ile tamamen elle çiziliyor (WebView, Electron veya ağır bir GUI kütüphanesi yok).
-- **Bellek:** Panel kapalıyken pencere ve çizim kaynakları tamamen serbest bırakılır, çalışma kümesi işletim sistemine geri verilir. Direct2D yazılım hedefi kullanıldığı için ekran kartı sürücüsü DLL'leri yüklenmez.
-- **Tarama:** Yalnızca TARA'ya basınca ve ayarlanan süre kadar çalışır. Arka planda sadece pil aralığında eşleşmiş aygıt durumu okunur; panel açıkken liste 10 sn'de bir tazelenir.
-- **Bluetooth API'leri:** `Windows.Devices.Radios` (aç/kapat), `Windows.Devices.Enumeration` (tarama, eşleştirme, unutma), Windows'un pil özelliği `{104EA319-…} 2` ve BLE aygıtlar için GATT Pil Servisi (0x180F), bağlantı kes/bağla için `BluetoothSetServiceState`.
-- **Güncelleme:** WinHTTP ile GitHub Releases API (`/repos/nightcrewlab/NooXBT/releases/latest`), ek kütüphane yok.
-- **Ayarlar:** `%APPDATA%\NooXBT\ayarlar.ini`
+- **Language / stack:** Rust + the official `windows` crate. The interface is fully hand-drawn with Win32 + Direct2D + DirectWrite (no WebView, Electron or heavy GUI library).
+- **Memory:** When the panel is closed, the window and drawing resources are released completely and the working set is handed back to the OS. Direct2D uses a software render target, so no GPU driver DLLs are loaded.
+- **Scanning:** Runs only when you press SCAN, for the configured time. In the background only the paired devices' state is read, at the battery interval; while the panel is open the list refreshes every 10 s.
+- **Bluetooth APIs:** `Windows.Devices.Radios` (on/off), `Windows.Devices.Enumeration` (scan, pair, forget), the Windows battery property `{104EA319-…} 2` plus the GATT Battery Service (0x180F) for BLE devices, and `BluetoothSetServiceState` for disconnect/connect.
+- **Updates:** GitHub Releases API (`/repos/nightcrewlab/NooXBT/releases/latest`) over WinHTTP, no extra libraries.
+- **Settings:** `%APPDATA%\NooXBT\ayarlar.ini`
 
-### Proje yapısı
+### Project layout
 
 ```
 nooxbt/
 ├── src/
-│   ├── main.rs        giriş noktası, tek örnek, yönetici yeniden başlatma
-│   ├── app.rs         uygulama durumu, tepsi simgesi, panel, olaylar
-│   ├── bt.rs          Bluetooth işçi iş parçacığı (WinRT + Win32)
-│   ├── ui.rs          arayüz çizimi (sekmeler, radar, ayarlar)
-│   ├── gfx.rs         Direct2D / DirectWrite çizim katmanı
-│   ├── update.rs      GitHub'dan sessiz otomatik güncelleme
+│   ├── main.rs        entry point, single instance, admin relaunch
+│   ├── app.rs         app state, tray icon, panel, events
+│   ├── bt.rs          Bluetooth worker thread (WinRT + Win32)
+│   ├── ui.rs          interface drawing (tabs, radar, settings)
+│   ├── gfx.rs         Direct2D / DirectWrite drawing layer
+│   ├── update.rs      silent auto update from GitHub
 │   ├── lang.rs        Türkçe / English
-│   ├── settings.rs    ayarlar, Windows ile başlat, görev zamanlayıcı
-│   ├── theme.rs       "Frekans" renk paleti
-│   └── util.rs        yardımcılar
-├── res/               ikonlar, manifest, sürüm bilgisi (app.rc)
-├── installer/         NSIS kurulum betiği ve sihirbaz görselleri
-├── .github/workflows/ etiketle otomatik derleme + Release
-├── docs/              README görselleri
-├── build.rs           kaynakları exe'ye gömer
-└── build_setup.bat    tek tıkla derle + kurulum paketi
+│   ├── settings.rs    settings, start with Windows, Task Scheduler
+│   ├── theme.rs       "Frequency" color palette
+│   └── util.rs        helpers
+├── res/               icons, manifest, version info (app.rc)
+├── installer/         NSIS installer script and wizard images
+├── .github/workflows/ build + Release on tag
+├── docs/              README images
+├── build.rs           embeds resources into the exe
+└── build_setup.bat    one-click build + installer
 ```
 
 ---
 
-## ⚠️ Bilinen sınırlamalar
+## ⚠️ Known limitations
 
-- **BLE aygıtlar** (çoğu fare, klavye, saat) için Windows bağlantıyı kendisi yönetir; bu aygıtlarda "Bağlantıyı kes" yerine **Unut** kullanılabilir.
-- **Pil bilgisi** aygıtın bunu Windows'a bildirmesine bağlıdır; bildirmeyen aygıtlarda gösterge çıkmaz.
-- NooXBT ile bağlantısı kesilen bir kulaklık, yeniden **BAĞLAN**'a basılana kadar kendiliğinden bağlanmaz (kesmenin amacı budur).
-- Exe ve kurulum dosyası imzasız olduğu için ilk çalıştırmada Windows SmartScreen uyarısı çıkabilir: **Ek bilgi → Yine de çalıştır**.
-- Yönetici modunda oluşturulan başlangıç görevi, kaldırma normal yetkiyle yapılırsa silinemeyebilir; önce Ayarlar'dan **NORMAL MODA DÖN** kullanmak en temizidir.
+- For **BLE devices** (most mice, keyboards and watches) Windows manages the connection itself; use **Forget** instead of "Disconnect" for them.
+- **Battery levels** depend on the device reporting them to Windows; devices that don't report get no gauge.
+- Headphones disconnected with NooXBT won't reconnect on their own until you press **CONNECT** (that's the point of disconnecting).
+- The exe and installer are unsigned, so Windows SmartScreen may warn on first run: **More info → Run anyway**.
+- The startup task created in admin mode may not be removable by an uninstall run without admin rights; using **BACK TO NORMAL** in Settings first is the cleanest way.
 
 ---
 
-## 📄 Lisans
+## 📄 License
 
-MIT — ayrıntılar için [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
 
 <p align="center"><sub>NooXBT · NooXRii · NIGHTCREW · 2026</sub></p>
