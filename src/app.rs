@@ -67,6 +67,8 @@ pub struct App {
     tx: Sender<Cmd>,
     rx: Receiver<Ev>,
     batteries: HashMap<String, u8>,
+    /// Son pil isteği: pili henüz okunamayan bağlı aygıt varsa arada bir yeniden sor.
+    last_bat_req: Instant,
     icon_on: HICON,
     icon_off: HICON,
     last_hide: Instant,
@@ -200,6 +202,7 @@ pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined:
             tx,
             rx,
             batteries: HashMap::new(),
+            last_bat_req: Instant::now() - Duration::from_secs(60),
             icon_on: icon_from_ico(ICON_ON, sm),
             icon_off: icon_from_ico(ICON_OFF, sm),
             last_hide: Instant::now() - Duration::from_secs(5),
@@ -319,6 +322,11 @@ impl App {
         if tab == 4 {
             self.radio = RadioInfo::Off;
         }
+    }
+
+    /// Radyo kesin olarak kapalı/yok mu? (Bilinmiyorsa işlemi engelleme.)
+    fn radio_blocked(&self) -> bool {
+        matches!(self.radio, RadioInfo::Off | RadioInfo::Disabled | RadioInfo::NoAdapter)
     }
 
     fn toast_off(&mut self) {
@@ -698,7 +706,7 @@ impl App {
         }
     }
 
-    fn request_battery(&self) {
+    fn request_battery(&mut self) {
         let list: Vec<_> = self
             .paired
             .iter()
@@ -706,6 +714,7 @@ impl App {
             .map(|d| (d.id.clone(), d.container.clone(), d.le, d.connected))
             .collect();
         if !list.is_empty() {
+            self.last_bat_req = Instant::now();
             self.send(Cmd::Battery(list));
         }
     }
@@ -717,8 +726,13 @@ impl App {
         while let Ok(ev) = self.rx.try_recv() {
             match ev {
                 Ev::Radio(r) => {
+                    let was = self.radio;
                     self.radio = r;
                     self.radio_busy = false;
+                    if was != r && was != RadioInfo::Unknown {
+                        // Radyo açıldı/kapandı: bağlantı durumları değişti, listeyi tazele.
+                        self.send(Cmd::RefreshPaired);
+                    }
                     if r != RadioInfo::On {
                         self.scanning = false;
                         for d in &mut self.paired {
@@ -744,8 +758,11 @@ impl App {
                         list.iter().filter(|d| d.connected).map(|d| d.id.clone()).collect();
                     let paired_ids: HashSet<String> = list.iter().map(|d| d.id.clone()).collect();
                     self.found.retain(|f| !paired_ids.contains(&f.id));
+                    // Windows pil yüzdesini bağlantıdan birkaç saniye sonra yazar:
+                    // pili hâlâ bilinmeyen bağlı aygıt varsa 15 sn'de bir yeniden sor.
+                    let missing = list.iter().any(|d| d.connected && d.battery.is_none());
                     self.paired = list;
-                    if now != prev {
+                    if now != prev || (missing && self.last_bat_req.elapsed() > Duration::from_secs(15)) {
                         self.request_battery();
                     }
                     tray_dirty = true;
@@ -845,6 +862,12 @@ impl App {
                 if self.radio == RadioInfo::NoAdapter {
                     return;
                 }
+                if self.radio == RadioInfo::Unknown {
+                    // Durum henüz bilinmiyor: yanlış yöne çevirmek yerine önce oku.
+                    self.send(Cmd::RefreshRadio);
+                    self.toast(t!("Bluetooth durumu okunuyor, tekrar deneyin", "Reading Bluetooth state, try again"), false);
+                    return;
+                }
                 self.radio_busy = true;
                 self.send(Cmd::SetRadio(!on));
             }
@@ -859,7 +882,7 @@ impl App {
             Action::Disconnect(id) => {
                 if let Some(d) = self.device(&id) {
                     let (addr, c) = (d.addr, d.container.clone());
-                    if self.radio != RadioInfo::On {
+                    if self.radio_blocked() {
                         self.toast_off();
                         return;
                     }
@@ -869,7 +892,7 @@ impl App {
             Action::Connect(id) => {
                 if let Some(d) = self.device(&id) {
                     let (addr, c) = (d.addr, d.container.clone());
-                    if self.radio != RadioInfo::On {
+                    if self.radio_blocked() {
                         self.toast_off();
                         return;
                     }

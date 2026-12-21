@@ -5,7 +5,9 @@
 //! kullanıcı "TARA"ya bastığında, ayarlardaki süre kadar çalışır.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::core::{Interface, HSTRING};
@@ -20,6 +22,7 @@ use windows::Devices::Enumeration::{
 };
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
 use windows::Foundation::{IPropertyValue, PropertyType, TypedEventHandler};
+use windows_future::{AsyncStatus, IAsyncOperation};
 use windows::Storage::Streams::DataReader;
 use windows::Win32::Devices::Bluetooth::{
     BluetoothEnumerateInstalledServices, BluetoothFindFirstRadio, BluetoothFindRadioClose,
@@ -278,13 +281,52 @@ const FULL_PROPS: &[&str] = &[
 ];
 const BASIC_PROPS: &[&str] = &[P_ADDR, P_CONNECTED, P_PAIRED, P_CONTAINER, P_RSSI];
 
+/// Windows'un kendi seçicisiyle aynı sorgu (BluetoothDevice::GetDeviceSelectorFromPairingState).
+/// `IssueInquiry` koşulu önemli: eşleşmiş liste için radyo taraması YAPILMAZ. Bu koşul
+/// olmadan Windows her sorguda arka planda tarama başlatıp ~30 sn zaman aşımını bekliyordu;
+/// liste geç geliyor, işçi kuyruğu tıkanıyor, radyo/tarama/pil komutları sırada kalıyordu.
 fn aqs(paired: bool) -> String {
-    format!(
-        "(System.Devices.Aep.ProtocolId:=\"{}\" OR System.Devices.Aep.ProtocolId:=\"{}\") AND System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#{}",
-        PROTO_CLASSIC,
-        PROTO_LE,
-        if paired { "True" } else { "False" }
-    )
+    let one = |proto: &str| {
+        if paired {
+            format!(
+                "(System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:=\"{}\" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#True OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#False))",
+                proto
+            )
+        } else {
+            format!(
+                "(System.Devices.DevObjectType:=5 AND System.Devices.Aep.ProtocolId:=\"{}\" AND (System.Devices.Aep.IsPaired:=System.StructuredQueryType.Boolean#False OR System.Devices.Aep.Bluetooth.IssueInquiry:=System.StructuredQueryType.Boolean#True))",
+                proto
+            )
+        }
+    };
+    format!("{} OR {}", one(PROTO_CLASSIC), one(PROTO_LE))
+}
+
+/// WinRT işlemini en fazla `max` kadar bekler; süre dolarsa iptal eder ve `None` döner.
+fn wait_op<T: windows_core::RuntimeType + 'static>(
+    op: &IAsyncOperation<T>,
+    max: Duration,
+) -> windows_core::Result<Option<T>> {
+    let t0 = Instant::now();
+    loop {
+        if op.Status()? != AsyncStatus::Started {
+            return op.GetResults().map(Some);
+        }
+        if t0.elapsed() >= max {
+            let _ = op.Cancel();
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn map_state(s: windows_core::Result<RadioState>) -> RadioInfo {
+    match s {
+        Ok(RadioState::On) => RadioInfo::On,
+        Ok(RadioState::Off) => RadioInfo::Off,
+        Ok(RadioState::Disabled) => RadioInfo::Disabled,
+        _ => RadioInfo::Unknown,
+    }
 }
 
 // ------------------------------------------------------------------ radyo
@@ -303,12 +345,7 @@ fn bt_radio() -> windows_core::Result<Option<Radio>> {
 
 fn radio_info() -> RadioInfo {
     match bt_radio() {
-        Ok(Some(r)) => match r.State() {
-            Ok(RadioState::On) => RadioInfo::On,
-            Ok(RadioState::Off) => RadioInfo::Off,
-            Ok(RadioState::Disabled) => RadioInfo::Disabled,
-            _ => RadioInfo::Unknown,
-        },
+        Ok(Some(r)) => map_state(r.State()),
         // WinRT radyo listesi boş/erişilemez olabilir (ör. bazı sistemlerde yönetici modunda):
         // Win32 ile adaptör açık mı diye bak; emin olamıyorsak "bilinmiyor" de, listeyi engelleme.
         Ok(None) => {
@@ -333,7 +370,16 @@ fn set_radio(on: bool, n: &Notifier) {
         Ok(Some(r)) => {
             let st = if on { RadioState::On } else { RadioState::Off };
             match r.SetStateAsync(st).and_then(|op| op.get()) {
-                Ok(RadioAccessStatus::Allowed) => {}
+                Ok(RadioAccessStatus::Allowed) => {
+                    // Sürücü durumu hemen yansıtmayabilir: istenen duruma geçene kadar bekle.
+                    let t0 = Instant::now();
+                    while t0.elapsed() < Duration::from_secs(4) {
+                        if r.State().ok() == Some(st) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(150));
+                    }
+                }
                 Ok(RadioAccessStatus::DeniedBySystem) => {
                     n.toast(t!("Windows radyo değişikliğine izin vermedi (Uçak modu?)", "Windows did not allow the radio change (Airplane mode?)"), true)
                 }
@@ -348,8 +394,22 @@ fn set_radio(on: bool, n: &Notifier) {
         Ok(None) => n.toast(t!("Bluetooth adaptörü bulunamadı", "No Bluetooth adapter found"), true),
         Err(e) => n.toast(format!("{} ({:#X})", t!("Radyo okunamadı", "Could not read radio"), e.code().0), true),
     }
-    std::thread::sleep(Duration::from_millis(400));
     n.send(Ev::Radio(radio_info()));
+}
+
+/// Radyo durumu dışarıdan (Windows Ayarlar, Uçak modu, kısayol tuşu) değişince arayüze bildirir.
+fn watch_radio(n: &Notifier) -> Option<(Radio, i64)> {
+    let r = bt_radio().ok()??;
+    let nn = n.clone();
+    let token = r
+        .StateChanged(&TypedEventHandler::<Radio, IInspectable>::new(move |sender, _| {
+            if let Some(s) = sender.as_ref() {
+                nn.send(Ev::Radio(map_state(s.State())));
+            }
+            Ok(())
+        }))
+        .ok()?;
+    Some((r, token))
 }
 
 // ------------------------------------------------------------------ eşleşmiş aygıtlar
@@ -726,9 +786,13 @@ fn pair(id: &str, n: &Notifier) -> bool {
             | DevicePairingKinds::DisplayPin
             | DevicePairingKinds::ConfirmPinMatch
             | DevicePairingKinds::ProvidePin;
-        let r = custom.PairAsync(kinds)?.get();
+        // Aygıt yanıt vermezse PairAsync dakikalarca dönmeyebilir: en fazla 45 sn bekle.
+        let r = custom.PairAsync(kinds).and_then(|op| wait_op(&op, Duration::from_secs(45)));
         let _ = custom.RemovePairingRequested(token);
-        r?.Status()
+        match r? {
+            Some(res) => res.Status(),
+            None => Ok(DevicePairingResultStatus::AuthenticationTimeout),
+        }
     })();
     match result {
         Ok(DevicePairingResultStatus::Paired) | Ok(DevicePairingResultStatus::AlreadyPaired) => {
@@ -862,7 +926,11 @@ fn worker(rx: Receiver<Cmd>, n: Notifier) {
     }
     let mut scan: Option<(DeviceWatcher, Instant)> = None;
     // GATT ile pil okunamayan (ör. HID'e ait) aygıtlar: tekrar denenmez.
-    let mut no_gatt: HashSet<String> = HashSet::new();
+    let no_gatt: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
+    // Pil okuma ayrı iş parçacığında; üst üste binmesin.
+    let battery_running = Arc::new(AtomicBool::new(false));
+    // Radyo durum değişikliklerini dinle (nesne ve kayıt döngü boyunca yaşar).
+    let mut radio_watch = watch_radio(&n);
 
     loop {
         let timeout = scan
@@ -883,7 +951,12 @@ fn worker(rx: Receiver<Cmd>, n: Notifier) {
         }
         let Some(cmd) = cmd else { continue };
         match cmd {
-            Cmd::RefreshRadio => n.send(Ev::Radio(radio_info())),
+            Cmd::RefreshRadio => {
+                if radio_watch.is_none() {
+                    radio_watch = watch_radio(&n);
+                }
+                n.send(Ev::Radio(radio_info()))
+            }
             Cmd::SetRadio(on) => {
                 if !on {
                     if let Some((w, _)) = scan.take() {
@@ -966,33 +1039,43 @@ fn worker(rx: Receiver<Cmd>, n: Notifier) {
                 });
             }
             Cmd::Battery(list) => {
-                let mut out = Vec::new();
-                for (id, container, le, connected) in list {
-                    if !connected {
-                        out.push((id, None));
-                        continue;
-                    }
-                    let mut b = container.as_deref().and_then(battery_prop);
-                    if b.is_none() && le && !no_gatt.contains(&id) {
-                        match battery_gatt(&id) {
-                            Ok(v) => {
-                                b = v;
-                                if v.is_none() {
-                                    no_gatt.insert(id.clone());
+                // GATT okuması uzun sürebilir: işçiyi (radyo/tarama komutlarını) bekletme.
+                if battery_running.swap(true, Ordering::SeqCst) {
+                    continue;
+                }
+                let n = n.clone();
+                let no_gatt = no_gatt.clone();
+                let running = battery_running.clone();
+                job(move || {
+                    let mut out = Vec::new();
+                    for (id, container, le, connected) in list {
+                        if !connected {
+                            out.push((id, None));
+                            continue;
+                        }
+                        let mut b = container.as_deref().and_then(battery_prop);
+                        let skip = no_gatt.lock().map(|s| s.contains(&id)).unwrap_or(true);
+                        if b.is_none() && le && !skip {
+                            let r = battery_gatt(&id);
+                            if !matches!(r, Ok(Some(_))) {
+                                if let Ok(mut s) = no_gatt.lock() {
+                                    s.insert(id.clone());
                                 }
                             }
-                            Err(_) => {
-                                no_gatt.insert(id.clone());
-                            }
+                            b = r.ok().flatten();
                         }
+                        out.push((id, b));
                     }
-                    out.push((id, b));
-                }
-                n.send(Ev::Battery(out));
+                    n.send(Ev::Battery(out));
+                    running.store(false, Ordering::SeqCst);
+                });
             }
         }
     }
     if let Some((w, _)) = scan.take() {
         stop_watcher(&w);
+    }
+    if let Some((r, token)) = radio_watch.take() {
+        let _ = r.RemoveStateChanged(token);
     }
 }
