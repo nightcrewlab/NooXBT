@@ -4,7 +4,10 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 title NooXBT - Kurulum paketi olusturucu
 
-set "VER=1.0.0"
+set "VER="
+rem Sürüm Cargo.toml'daki "version" satırından okunur
+for /f "tokens=2 delims== " %%v in ('findstr /B /C:"version = " Cargo.toml') do if not defined VER set "VER=%%~v"
+if not defined VER set "VER=0.0.0"
 set "PF86=%ProgramFiles(x86)%"
 if "%PF86%"=="" set "PF86=%ProgramFiles%"
 

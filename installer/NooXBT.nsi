@@ -7,7 +7,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "1.1.0"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\NooXBT.exe"
@@ -18,7 +18,7 @@ SetCompressor /SOLID lzma
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
 Name "${APP}"
-Caption "${APP} ${VERSION} Kurulumu"
+Caption "${APP} ${VERSION}"
 BrandingText "NooXBT · NooXRii · NIGHTCREW"
 OutFile "..\dist\NooXBT-Setup-${VERSION}.exe"
 ; Kullanıcıya özel kurulum: yönetici izni / UAC gerekmez
@@ -27,15 +27,19 @@ InstallDir "$LOCALAPPDATA\Programs\NooXBT"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey /LANG=1055 "ProductName" "${APP}"
-VIAddVersionKey /LANG=1055 "CompanyName" "NIGHTCREW"
-VIAddVersionKey /LANG=1055 "FileDescription" "NooXBT kurulum"
-VIAddVersionKey /LANG=1055 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1055 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1055 "LegalCopyright" "© 2026 NooXRii · NIGHTCREW"
+VIAddVersionKey "ProductName" "${APP}"
+VIAddVersionKey "CompanyName" "NIGHTCREW"
+VIAddVersionKey "FileDescription" "NooXBT kurulum"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "© 2026 NooXRii · NIGHTCREW"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+
+; /UPDATE: NooXBT'nin otomatik güncelleyicisi tarafından /S ile çağrılır.
+Var IsUpdate
 
 !define MUI_ICON "..\res\nooxbt.ico"
 !define MUI_UNICON "..\res\nooxbt.ico"
@@ -48,19 +52,40 @@ VIAddVersionKey /LANG=1055 "LegalCopyright" "© 2026 NooXRii · NIGHTCREW"
 !define MUI_ABORTWARNING
 
 !define MUI_WELCOMEPAGE_TITLE "NooXBT ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Windows 10 ve 11 için sistem tepsisinde çalışan hafif Bluetooth yöneticisi.$\r$\n$\r$\nTarama, eşleşmiş aygıtlar, pil göstergesi ve Bluetooth aç/kapat tek bir küçük panelde.$\r$\n$\r$\nGeliştiren: NooXRii · NIGHTCREW"
+!define MUI_WELCOMEPAGE_TEXT "$(TxtWelcome)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\NooXBT.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "NooXBT'yi şimdi başlat"
+!define MUI_FINISHPAGE_RUN_TEXT "$(TxtRun)"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; Dil: Windows arayüz dili Türkçe ise Türkçe, değilse İngilizce
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Turkish"
+
+LangString TxtWelcome ${LANG_TURKISH} "Windows 10 ve 11 için sistem tepsisinde çalışan hafif Bluetooth yöneticisi.$\r$\n$\r$\nTarama, eşleşmiş aygıtlar, pil göstergesi ve Bluetooth aç/kapat tek bir küçük panelde.$\r$\n$\r$\nGeliştiren: NooXRii · NIGHTCREW"
+LangString TxtWelcome ${LANG_ENGLISH} "A lightweight Bluetooth manager that lives in the Windows 10 and 11 system tray.$\r$\n$\r$\nScanning, paired devices, battery levels and Bluetooth on/off in one small panel.$\r$\n$\r$\nDeveloped by NooXRii · NIGHTCREW"
+LangString TxtRun ${LANG_TURKISH} "NooXBT'yi şimdi başlat"
+LangString TxtRun ${LANG_ENGLISH} "Start NooXBT now"
+LangString TxtRunning ${LANG_TURKISH} "NooXBT şu an çalışıyor. Kuruluma devam etmek için kapatılacak."
+LangString TxtRunning ${LANG_ENGLISH} "NooXBT is running. It will be closed to continue the setup."
+LangString SecAppName ${LANG_TURKISH} "NooXBT (gerekli)"
+LangString SecAppName ${LANG_ENGLISH} "NooXBT (required)"
+LangString SecAutoName ${LANG_TURKISH} "Windows ile başlat"
+LangString SecAutoName ${LANG_ENGLISH} "Start with Windows"
+LangString SecDeskName ${LANG_TURKISH} "Masaüstü kısayolu"
+LangString SecDeskName ${LANG_ENGLISH} "Desktop shortcut"
+LangString DescApp ${LANG_TURKISH} "NooXBT uygulaması ve Başlat menüsü kısayolu."
+LangString DescApp ${LANG_ENGLISH} "The NooXBT app and a Start menu shortcut."
+LangString DescAuto ${LANG_TURKISH} "Oturum açılınca NooXBT tepside sessizce başlar. Sonra Ayarlar'dan da değiştirilebilir."
+LangString DescAuto ${LANG_ENGLISH} "NooXBT starts quietly in the tray when you sign in. You can change this later in Settings."
+LangString DescDesk ${LANG_TURKISH} "Masaüstüne NooXBT kısayolu ekler."
+LangString DescDesk ${LANG_ENGLISH} "Adds a NooXBT shortcut to the desktop."
 
 ; Çalışan NooXBT varsa kapat (dosya kilitli kalmasın)
 !macro CloseApp
@@ -73,14 +98,24 @@ VIAddVersionKey /LANG=1055 "LegalCopyright" "© 2026 NooXRii · NIGHTCREW"
 !macroend
 
 Function .onInit
+  StrCpy $IsUpdate 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $IsUpdate 1
+  ${EndIf}
+  ; Sessiz (güncelleme) kurulumda soru sorma
+  IfSilent 0 +2
+    Return
   FindWindow $0 "NooXBT.Tepsi"
   ${If} $0 <> 0
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "NooXBT şu an çalışıyor. Kuruluma devam etmek için kapatılacak." IDOK +2
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "$(TxtRunning)" IDOK +2
     Abort
   ${EndIf}
 FunctionEnd
 
-Section "NooXBT (gerekli)" SecApp
+Section "$(SecAppName)" SecApp
   SectionIn RO
   !insertmacro CloseApp
   SetOutPath "$INSTDIR"
@@ -103,19 +138,33 @@ Section "NooXBT (gerekli)" SecApp
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" 900
 SectionEnd
 
-Section "Windows ile başlat" SecAuto
+Section "$(SecAutoName)" SecAuto
+  ; Güncellemede kullanıcının mevcut başlangıç tercihine dokunma
+  ${If} $IsUpdate == 1
+    Return
+  ${EndIf}
   WriteRegStr HKCU "${RUN_KEY}" "NooXBT" '"$INSTDIR\NooXBT.exe" --tray'
 SectionEnd
 
-Section /o "Masaüstü kısayolu" SecDesk
+Section /o "$(SecDeskName)" SecDesk
+  ${If} $IsUpdate == 1
+    Return
+  ${EndIf}
   CreateShortCut "$DESKTOP\NooXBT.lnk" "$INSTDIR\NooXBT.exe" "" "$INSTDIR\nooxbt.ico" 0
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "NooXBT uygulaması ve Başlat menüsü kısayolu."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "Oturum açılınca NooXBT tepside sessizce başlar. Sonra Ayarlar'dan da değiştirilebilir."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} "Masaüstüne NooXBT kısayolu ekler."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "$(DescApp)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "$(DescAuto)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} "$(DescDesk)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; Güncelleme bittiğinde NooXBT'yi tepside yeniden aç
+Function .onInstSuccess
+  ${If} $IsUpdate == 1
+    Exec '"$INSTDIR\NooXBT.exe" --updated'
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   !insertmacro CloseApp

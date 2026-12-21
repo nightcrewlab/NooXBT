@@ -335,18 +335,18 @@ fn set_radio(on: bool, n: &Notifier) {
             match r.SetStateAsync(st).and_then(|op| op.get()) {
                 Ok(RadioAccessStatus::Allowed) => {}
                 Ok(RadioAccessStatus::DeniedBySystem) => {
-                    n.toast("Windows radyo değişikliğine izin vermedi (Uçak modu?)", true)
+                    n.toast(t!("Windows radyo değişikliğine izin vermedi (Uçak modu?)", "Windows did not allow the radio change (Airplane mode?)"), true)
                 }
                 Ok(RadioAccessStatus::DeniedByUser) => n.toast(
-                    "Radyo erişimi kapalı: Ayarlar > Gizlilik > Radyolar'dan izin verin",
+                    t!("Radyo erişimi kapalı: Ayarlar > Gizlilik > Radyolar'dan izin verin", "Radio access is off: allow it in Settings > Privacy > Radios"),
                     true,
                 ),
-                Ok(_) => n.toast("Bluetooth durumu değiştirilemedi", true),
-                Err(e) => n.toast(format!("Bluetooth değiştirilemedi ({:#X})", e.code().0), true),
+                Ok(_) => n.toast(t!("Bluetooth durumu değiştirilemedi", "Could not change Bluetooth state"), true),
+                Err(e) => n.toast(format!("{} ({:#X})", t!("Bluetooth değiştirilemedi", "Could not change Bluetooth"), e.code().0), true),
             }
         }
-        Ok(None) => n.toast("Bluetooth adaptörü bulunamadı", true),
-        Err(e) => n.toast(format!("Radyo okunamadı ({:#X})", e.code().0), true),
+        Ok(None) => n.toast(t!("Bluetooth adaptörü bulunamadı", "No Bluetooth adapter found"), true),
+        Err(e) => n.toast(format!("{} ({:#X})", t!("Radyo okunamadı", "Could not read radio"), e.code().0), true),
     }
     std::thread::sleep(Duration::from_millis(400));
     n.send(Ev::Radio(radio_info()));
@@ -395,7 +395,7 @@ fn find_all(paired: bool) -> windows_core::Result<Vec<Device>> {
 fn refresh_paired(n: &Notifier) {
     match find_all(true) {
         Ok(list) => n.send(Ev::Paired(list)),
-        Err(e) => n.toast(format!("Aygıt listesi okunamadı ({:#X})", e.code().0), true),
+        Err(e) => n.toast(format!("{} ({:#X})", t!("Aygıt listesi okunamadı", "Could not read device list"), e.code().0), true),
     }
 }
 
@@ -550,20 +550,20 @@ fn disconnect(addr: u64, n: &Notifier) -> bool {
     let radio = match first_radio() {
         Ok(r) => r,
         Err(_) => {
-            n.toast("Bluetooth adaptörü açılamadı", true);
+            n.toast(t!("Bluetooth adaptörü açılamadı", "Could not open Bluetooth adapter"), true);
             return false;
         }
     };
     let info = match device_info(&radio, addr) {
         Ok(i) => i,
         Err(e) => {
-            n.toast(format!("Aygıt bilgisi alınamadı ({})", e), true);
+            n.toast(format!("{} ({})", t!("Aygıt bilgisi alınamadı", "Could not read device info"), e), true);
             return false;
         }
     };
     let services = installed_services(&radio, &info);
     if services.is_empty() {
-        n.toast("Bu aygıtta kapatılabilecek servis yok", true);
+        n.toast(t!("Bu aygıtta kapatılabilecek servis yok", "This device has no services to turn off"), true);
         return false;
     }
     let mut done = Vec::new();
@@ -582,11 +582,11 @@ fn disconnect(addr: u64, n: &Notifier) -> bool {
         }
     }
     if done.is_empty() {
-        n.toast("Bağlantı kesilemedi", true);
+        n.toast(t!("Bağlantı kesilemedi", "Could not disconnect"), true);
         return false;
     }
     n.send(Ev::Services(addr, Some(done.iter().map(fmt_guid).collect())));
-    n.toast("Bağlantı kesildi", false);
+    n.toast(t!("Bağlantı kesildi", "Disconnected"), false);
     true
 }
 
@@ -594,14 +594,14 @@ fn connect(addr: u64, stored: Vec<String>, n: &Notifier) -> bool {
     let radio = match first_radio() {
         Ok(r) => r,
         Err(_) => {
-            n.toast("Bluetooth adaptörü açılamadı", true);
+            n.toast(t!("Bluetooth adaptörü açılamadı", "Could not open Bluetooth adapter"), true);
             return false;
         }
     };
     let info = match device_info(&radio, addr) {
         Ok(i) => i,
         Err(e) => {
-            n.toast(format!("Aygıt bilgisi alınamadı ({})", e), true);
+            n.toast(format!("{} ({})", t!("Aygıt bilgisi alınamadı", "Could not read device info"), e), true);
             return false;
         }
     };
@@ -621,7 +621,7 @@ fn connect(addr: u64, stored: Vec<String>, n: &Notifier) -> bool {
         list
     };
     if guids.is_empty() {
-        n.toast("Bağlanacak servis bulunamadı; aygıtı açıp tekrar deneyin", true);
+        n.toast(t!("Bağlanacak servis bulunamadı; aygıtı açıp tekrar deneyin", "No services to connect; turn the device on and try again"), true);
         return false;
     }
     let mut ok = 0;
@@ -637,10 +637,10 @@ fn connect(addr: u64, stored: Vec<String>, n: &Notifier) -> bool {
     }
     n.send(Ev::Services(addr, None));
     if ok > 0 {
-        n.toast("Bağlanılıyor… aygıtın açık ve yakında olduğundan emin olun", false);
+        n.toast(t!("Bağlanılıyor… aygıtın açık ve yakında olduğundan emin olun", "Connecting… make sure the device is on and nearby"), false);
         true
     } else {
-        n.toast("Bağlantı başlatılamadı", true);
+        n.toast(t!("Bağlantı başlatılamadı", "Could not start the connection"), true);
         false
     }
 }
@@ -661,7 +661,7 @@ fn pair(id: &str, n: &Notifier) -> bool {
     let di = match device_by_id(id) {
         Ok(d) => d,
         Err(e) => {
-            n.toast(format!("Aygıt bulunamadı ({:#X})", e.code().0), true);
+            n.toast(format!("{} ({:#X})", t!("Aygıt bulunamadı", "Device not found"), e.code().0), true);
             return false;
         }
     };
@@ -686,7 +686,7 @@ fn pair(id: &str, n: &Notifier) -> bool {
                         || kind == DevicePairingKinds::ConfirmPinMatch
                     {
                         let pin = a.Pin()?.to_string_lossy();
-                        nn.toast(format!("PIN: {}  (aygıtta onaylayın)", pin), false);
+                        nn.toast(format!("PIN: {}  ({})", pin, t!("aygıtta onaylayın", "confirm on the device")), false);
                     }
                     a.Accept()?;
                 }
@@ -703,27 +703,27 @@ fn pair(id: &str, n: &Notifier) -> bool {
     })();
     match result {
         Ok(DevicePairingResultStatus::Paired) | Ok(DevicePairingResultStatus::AlreadyPaired) => {
-            n.toast("Eşleştirildi", false);
+            n.toast(t!("Eşleştirildi", "Paired"), false);
             true
         }
         Ok(s) => {
             let msg = match s {
-                DevicePairingResultStatus::AuthenticationTimeout => "zaman aşımı",
-                DevicePairingResultStatus::AuthenticationFailure => "kimlik doğrulama başarısız",
-                DevicePairingResultStatus::ConnectionRejected => "aygıt bağlantıyı reddetti",
-                DevicePairingResultStatus::NotReadyToPair => "aygıt eşleştirme modunda değil",
-                DevicePairingResultStatus::TooManyConnections => "çok fazla bağlantı",
-                DevicePairingResultStatus::HardwareFailure => "donanım hatası",
-                DevicePairingResultStatus::AccessDenied => "erişim reddedildi",
-                DevicePairingResultStatus::PairingCanceled => "iptal edildi",
-                DevicePairingResultStatus::NoSupportedProfiles => "desteklenen profil yok",
-                _ => "başarısız",
+                DevicePairingResultStatus::AuthenticationTimeout => t!("zaman aşımı", "timed out"),
+                DevicePairingResultStatus::AuthenticationFailure => t!("kimlik doğrulama başarısız", "authentication failed"),
+                DevicePairingResultStatus::ConnectionRejected => t!("aygıt bağlantıyı reddetti", "device rejected the connection"),
+                DevicePairingResultStatus::NotReadyToPair => t!("aygıt eşleştirme modunda değil", "device is not in pairing mode"),
+                DevicePairingResultStatus::TooManyConnections => t!("çok fazla bağlantı", "too many connections"),
+                DevicePairingResultStatus::HardwareFailure => t!("donanım hatası", "hardware failure"),
+                DevicePairingResultStatus::AccessDenied => t!("erişim reddedildi", "access denied"),
+                DevicePairingResultStatus::PairingCanceled => t!("iptal edildi", "canceled"),
+                DevicePairingResultStatus::NoSupportedProfiles => t!("desteklenen profil yok", "no supported profiles"),
+                _ => t!("başarısız", "failed"),
             };
-            n.toast(format!("Eşleştirilemedi: {} ({})", msg, s.0), true);
+            n.toast(format!("{}: {} ({})", t!("Eşleştirilemedi", "Pairing failed"), msg, s.0), true);
             false
         }
         Err(e) => {
-            n.toast(format!("Eşleştirilemedi ({:#X})", e.code().0), true);
+            n.toast(format!("{} ({:#X})", t!("Eşleştirilemedi", "Pairing failed"), e.code().0), true);
             false
         }
     }
@@ -733,7 +733,7 @@ fn forget(id: &str, n: &Notifier) -> bool {
     let res = device_by_id(id).and_then(|di| di.Pairing()?.UnpairAsync()?.get()?.Status());
     match res {
         Ok(DeviceUnpairingResultStatus::Unpaired) | Ok(DeviceUnpairingResultStatus::AlreadyUnpaired) => {
-            n.toast("Aygıt unutuldu", false);
+            n.toast(t!("Aygıt unutuldu", "Device forgotten"), false);
             true
         }
         Ok(DeviceUnpairingResultStatus::AccessDenied) => {
@@ -741,11 +741,11 @@ fn forget(id: &str, n: &Notifier) -> bool {
             false
         }
         Ok(s) => {
-            n.toast(format!("Aygıt kaldırılamadı ({})", s.0), true);
+            n.toast(format!("{} ({})", t!("Aygıt kaldırılamadı", "Could not remove device"), s.0), true);
             false
         }
         Err(e) => {
-            n.toast(format!("Aygıt kaldırılamadı ({:#X})", e.code().0), true);
+            n.toast(format!("{} ({:#X})", t!("Aygıt kaldırılamadı", "Could not remove device"), e.code().0), true);
             false
         }
     }
@@ -869,7 +869,7 @@ fn worker(rx: Receiver<Cmd>, n: Notifier) {
                         n.send(Ev::Scan(true));
                     }
                     Err(e) => {
-                        n.toast(format!("Tarama başlatılamadı ({:#X})", e.code().0), true);
+                        n.toast(format!("{} ({:#X})", t!("Tarama başlatılamadı", "Could not start scan"), e.code().0), true);
                         n.send(Ev::Scan(false));
                     }
                 }

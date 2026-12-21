@@ -3,12 +3,15 @@
 
 #![windows_subsystem = "windows"]
 
+#[macro_use]
+mod lang;
 mod app;
 mod bt;
 mod gfx;
 mod settings;
 mod theme;
 mod ui;
+mod update;
 mod util;
 
 use std::time::{Duration, Instant};
@@ -44,6 +47,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x.eq_ignore_ascii_case(a));
     let tray_only = has("--tray");
+    let updated = has("--updated");
     let relaunch = has("--relaunch");
     let demo = args
         .iter()
@@ -75,6 +79,11 @@ fn main() {
 
     // ---- yönetici modu kalıcı: gerekirse kendini yükselterek yeniden başlat
     let s = settings::Settings::load();
+    lang::set(&s.lang);
+    // --lang=en / --lang=tr: önizleme ve ekran görüntüleri için dili geçici olarak değiştir
+    if let Some(l) = args.iter().find_map(|a| a.strip_prefix("--lang=")) {
+        lang::set(l);
+    }
     let mut admin_declined = false;
     if s.admin && !util::is_elevated() && !relaunch {
         match settings::relaunch_elevated(tray_only) {
@@ -90,5 +99,5 @@ fn main() {
 
     let hinst: HINSTANCE = unsafe { GetModuleHandleW(None).map(|h| h.into()).unwrap_or_default() };
     // --tray: Windows ile başlarken sessiz açılış. --relaunch: ayarlar sekmesinde aç.
-    app::run(hinst, !tray_only, relaunch && !tray_only, admin_declined, demo);
+    app::run(hinst, !tray_only && !updated, relaunch && !tray_only, admin_declined, demo, updated);
 }

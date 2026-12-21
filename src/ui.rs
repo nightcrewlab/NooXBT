@@ -17,7 +17,9 @@ const TABS_H: f32 = 46.0;
 const FOOT_H: f32 = 30.0;
 pub const CONTENT_TOP: f32 = HEADER_H + TABS_H;
 pub const CONTENT_H: f32 = H - CONTENT_TOP - FOOT_H;
-pub const TAB_NAMES: [&str; 3] = ["AYGITLAR", "TARAMA", "AYARLAR"];
+pub fn tab_names() -> [&'static str; 3] {
+    t!(["AYGITLAR", "TARAMA", "AYARLAR"], ["DEVICES", "SCAN", "SETTINGS"])
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -36,6 +38,9 @@ pub enum Action {
     Unnamed,
     AdminOn,
     AdminOff,
+    Lang(u32),
+    AutoUpdate,
+    CheckUpdate,
     Quit,
 }
 
@@ -224,11 +229,11 @@ fn header(cx: &mut Ctx, app: &App, t: f32) {
 
     let connected = app.paired.iter().filter(|d| d.connected).count();
     let status = match app.radio {
-        RadioInfo::On => format!("RADYO AÇIK  ·  {} BAĞLI", connected),
-        RadioInfo::Off => "RADYO KAPALI".to_string(),
-        RadioInfo::Disabled => "RADYO DEVRE DIŞI".to_string(),
-        RadioInfo::NoAdapter => "ADAPTÖR YOK".to_string(),
-        RadioInfo::Unknown => "OKUNUYOR…".to_string(),
+        RadioInfo::On => t!(format!("RADYO AÇIK  ·  {} BAĞLI", connected), format!("RADIO ON  ·  {} CONNECTED", connected)),
+        RadioInfo::Off => t!("RADYO KAPALI", "RADIO OFF").to_string(),
+        RadioInfo::Disabled => t!("RADYO DEVRE DIŞI", "RADIO DISABLED").to_string(),
+        RadioInfo::NoAdapter => t!("ADAPTÖR YOK", "NO ADAPTER").to_string(),
+        RadioInfo::Unknown => t!("OKUNUYOR…", "READING…").to_string(),
     };
     let led = if on && connected > 0 { LIVE } else if on { AMBER } else { FAINT };
     cx.g.circle(63.5, 44.0, 2.6, led);
@@ -270,7 +275,7 @@ fn header(cx: &mut Ctx, app: &App, t: f32) {
 fn tabs(cx: &mut Ctx, app: &App) {
     let y = HEADER_H;
     let cw = (W - 32.0) / 3.0;
-    for (i, name) in TAB_NAMES.iter().enumerate() {
+    for (i, name) in tab_names().iter().enumerate() {
         let r = R::new(16.0 + cw * i as f32, y, cw, 30.0);
         let active = app.ui.tab == i;
         let hov = cx.hov(&Action::Tab(i));
@@ -312,7 +317,7 @@ fn footer(cx: &mut Ctx, app: &App) {
         cx.g.circle(18.0, y + FOOT_H / 2.0, 2.6, if *err { RED } else { AMBER });
         cx.g.text(msg, R::new(28.0, y, W - 40.0, FOOT_H), Font::Body, 11.5, Align::Left, if *err { RED } else { AMBER });
     } else {
-        cx.g.text("NooXBT 1.0.0", R::new(16.0, y, 150.0, FOOT_H), Font::Mono, 10.5, Align::Left, FAINT);
+        cx.g.text(concat!("NooXBT ", env!("CARGO_PKG_VERSION")), R::new(16.0, y, 150.0, FOOT_H), Font::Mono, 10.5, Align::Left, FAINT);
         cx.g.track("NooXRii", R::new(W - 166.0, y, 150.0, FOOT_H), Font::Label, 10.5, Align::Right, FAINT);
     }
 }
@@ -331,7 +336,7 @@ fn section(cx: &mut Ctx, y: f32, title: &str, count: Option<usize>, refresh: boo
     if refresh {
         let r = R::new(W - 80.0, y - 2.0, 64.0, 22.0);
         let hov = cx.hov(&Action::Refresh);
-        cx.g.track("YENİLE", r, Font::Label, 10.5, Align::Right, if hov { AMBER } else { DIM });
+        cx.g.track(t!("YENİLE", "REFRESH"), r, Font::Label, 10.5, Align::Right, if hov { AMBER } else { DIM });
         cx.hit(r, Action::Refresh);
     }
     y + 26.0
@@ -409,7 +414,7 @@ fn kind_icon(g: &mut Gfx, kind: Kind, x: f32, y: f32, col: Col) {
 fn battery(g: &mut Gfx, right: f32, y: f32, pct: u8) {
     let col = if pct <= 20 { RED } else { AMBER };
     let segs = ((pct as f32) / 20.0).ceil() as usize;
-    let text = format!("%{}", pct);
+    let text = t!(format!("%{}", pct), format!("{}%", pct));
     g.text(&text, R::new(right - 40.0, y - 2.0, 40.0, 16.0), Font::Mono, 11.0, Align::Right, if pct <= 20 { RED } else { TEXT });
     let gx = right - 40.0 - 6.0 - 38.0;
     for i in 0..5 {
@@ -457,22 +462,22 @@ fn radio_notice(cx: &mut Ctx, app: &App, y: f32) -> Option<f32> {
         RadioInfo::Off => Some(notice(
             cx,
             y,
-            "Bluetooth kapalı",
-            "Aygıtları görmek ve taramak için Bluetooth radyosunu aç.",
-            Some(("BLUETOOTH'U AÇ", Action::Radio)),
+            t!("Bluetooth kapalı", "Bluetooth is off"),
+            t!("Aygıtları görmek ve taramak için Bluetooth radyosunu aç.", "Turn on the Bluetooth radio to see and scan for devices."),
+            Some((t!("BLUETOOTH'U AÇ", "TURN ON"), Action::Radio)),
         )),
         RadioInfo::Disabled => Some(notice(
             cx,
             y,
-            "Bluetooth devre dışı",
-            "Radyo bir donanım anahtarı veya Uçak modu ile kapatılmış olabilir.",
-            Some(("TEKRAR DENE", Action::Radio)),
+            t!("Bluetooth devre dışı", "Bluetooth is disabled"),
+            t!("Radyo bir donanım anahtarı veya Uçak modu ile kapatılmış olabilir.", "The radio may be turned off by a hardware switch or Airplane mode."),
+            Some((t!("TEKRAR DENE", "TRY AGAIN"), Action::Radio)),
         )),
         RadioInfo::NoAdapter => Some(notice(
             cx,
             y,
-            "Bluetooth adaptörü bulunamadı",
-            "Bu bilgisayarda etkin bir Bluetooth adaptörü yok ya da sürücüsü kapalı.",
+            t!("Bluetooth adaptörü bulunamadı", "No Bluetooth adapter found"),
+            t!("Bu bilgisayarda etkin bir Bluetooth adaptörü yok ya da sürücüsü kapalı.", "This PC has no active Bluetooth adapter, or its driver is disabled."),
             None,
         )),
     }
@@ -487,19 +492,19 @@ fn devices_tab(cx: &mut Ctx, app: &App, mut y: f32, t: f32) -> f32 {
     let connected: Vec<&Device> = app.paired.iter().filter(|d| d.connected).collect();
     let others: Vec<&Device> = app.paired.iter().filter(|d| !d.connected).collect();
 
-    y = section(cx, y, "BAĞLI", Some(connected.len()), true);
+    y = section(cx, y, t!("BAĞLI", "CONNECTED"), Some(connected.len()), true);
     if connected.is_empty() {
-        cx.g.text("Şu an bağlı aygıt yok", R::new(16.0, y - 4.0, W - 32.0, 22.0), Font::Body, 12.0, Align::Left, FAINT);
+        cx.g.text(t!("Şu an bağlı aygıt yok", "No connected devices right now"), R::new(16.0, y - 4.0, W - 32.0, 22.0), Font::Body, 12.0, Align::Left, FAINT);
         y += 26.0;
     }
     for (i, d) in connected.iter().enumerate() {
         y = device_row(cx, app, d, i + 1, y, t);
     }
     y += 6.0;
-    y = section(cx, y, "EŞLEŞMİŞ", Some(others.len()), false);
+    y = section(cx, y, t!("EŞLEŞMİŞ", "PAIRED"), Some(others.len()), false);
     if app.paired.is_empty() {
         cx.g.para(
-            "Eşleşmiş aygıt yok. Yeni bir aygıt eklemek için TARAMA sekmesine geç.",
+            t!("Eşleşmiş aygıt yok. Yeni bir aygıt eklemek için TARAMA sekmesine geç.", "No paired devices. Go to the SCAN tab to add a new one."),
             R::new(16.0, y - 2.0, W - 32.0, 40.0),
             Font::Body,
             12.0,
@@ -541,7 +546,7 @@ fn device_row(cx: &mut Ctx, app: &App, d: &Device, ch: usize, y: f32, t: f32) ->
 
     let busy = app.busy.contains(&d.id);
     let right_w = if d.battery.is_some() || busy { 96.0 } else { 12.0 };
-    let name = if d.name.is_empty() { "Adsız aygıt" } else { d.name.as_str() };
+    let name = if d.name.is_empty() { t!("Adsız aygıt", "Unnamed device") } else { d.name.as_str() };
     cx.g.text(name, R::new(r.x + 58.0, y + 9.0, r.w - 58.0 - right_w, 20.0), Font::BodyBold, 13.5, Align::Left, if d.connected { TEXT } else { alpha(TEXT, 0.78) });
 
     let mut sub = fmt_addr(d.addr);
@@ -549,11 +554,11 @@ fn device_row(cx: &mut Ctx, app: &App, d: &Device, ch: usize, y: f32, t: f32) ->
         sub.push_str(" · BLE");
     }
     let state = if !app.settings.disabled_for(d.addr).is_empty() {
-        "KESİK (NooXBT)"
+        t!("KESİK (NooXBT)", "CUT (NooXBT)")
     } else if d.connected {
-        "BAĞLI"
+        t!("BAĞLI", "CONNECTED")
     } else {
-        "BAĞLI DEĞİL"
+        t!("BAĞLI DEĞİL", "NOT CONNECTED")
     };
     sub.push_str(" · ");
     sub.push_str(state);
@@ -573,15 +578,15 @@ fn device_row(cx: &mut Ctx, app: &App, d: &Device, ch: usize, y: f32, t: f32) ->
         if !d.le {
             if d.connected {
                 let w = 138.0;
-                button(cx, R::new(bx, by + 4.0, w, bh), "BAĞLANTIYI KES", if busy { Btn::Disabled } else { Btn::Normal }, Action::Disconnect(d.id.clone()));
+                button(cx, R::new(bx, by + 4.0, w, bh), t!("BAĞLANTIYI KES", "DISCONNECT"), if busy { Btn::Disabled } else { Btn::Normal }, Action::Disconnect(d.id.clone()));
                 bx += w + 8.0;
             } else {
                 let w = 92.0;
-                button(cx, R::new(bx, by + 4.0, w, bh), "BAĞLAN", if busy { Btn::Disabled } else { Btn::Primary }, Action::Connect(d.id.clone()));
+                button(cx, R::new(bx, by + 4.0, w, bh), t!("BAĞLAN", "CONNECT"), if busy { Btn::Disabled } else { Btn::Primary }, Action::Connect(d.id.clone()));
                 bx += w + 8.0;
             }
         } else {
-            cx.g.text("BLE: bağlantıyı Windows yönetir", R::new(bx, by + 4.0, 190.0, bh), Font::Body, 11.0, Align::Left, FAINT);
+            cx.g.text(t!("BLE: bağlantıyı Windows yönetir", "BLE: Windows manages the link"), R::new(bx, by + 4.0, 190.0, bh), Font::Body, 11.0, Align::Left, FAINT);
         }
         let _ = bx;
         let confirm = app
@@ -594,7 +599,7 @@ fn device_row(cx: &mut Ctx, app: &App, d: &Device, ch: usize, y: f32, t: f32) ->
         button(
             cx,
             R::new(r.right() - 12.0 - fw, by + 4.0, fw, bh),
-            if confirm { "EMİN MİSİN?" } else { "UNUT" },
+            if confirm { t!("EMİN MİSİN?", "SURE?") } else { t!("UNUT", "FORGET") },
             if busy { Btn::Disabled } else { Btn::Danger },
             Action::Forget(d.id.clone()),
         );
@@ -658,16 +663,16 @@ fn scan_tab(cx: &mut Ctx, app: &App, mut y: f32, t: f32) -> f32 {
     // merkez düğmesi
     cx.g.circle(ccx, ccy, 31.0, if hov { PANEL_HI } else { PANEL });
     cx.g.ring(ccx, ccy, 31.0, if hov || app.scanning { AMBER } else { AMBER_LOW }, 1.5);
-    let label = if app.scanning { "DUR" } else { "TARA" };
+    let label = if app.scanning { t!("DUR", "STOP") } else { t!("TARA", "SCAN") };
     cx.g.track(label, R::new(ccx - 40.0, ccy - 12.0, 80.0, 24.0), Font::Head, 14.0, Align::Center, AMBER);
     cx.hit(R::new(ccx - r, ccy - r, r * 2.0, r * 2.0), Action::Scan);
 
     y = ccy + r + 22.0;
     let info = if app.scanning {
         let left = app.scan_end.saturating_duration_since(Instant::now()).as_secs();
-        format!("TARANIYOR  ·  {} SN", left)
+        t!(format!("TARANIYOR  ·  {} SN", left), format!("SCANNING  ·  {} S", left))
     } else {
-        "Aygıtını eşleştirme moduna al, sonra TARA'ya bas".to_string()
+        t!("Aygıtını eşleştirme moduna al, sonra TARA'ya bas", "Put your device in pairing mode, then press SCAN").to_string()
     };
     if app.scanning {
         cx.g.track(&info, R::new(16.0, y, W - 32.0, 18.0), Font::Label, 11.0, Align::Center, AMBER);
@@ -677,9 +682,9 @@ fn scan_tab(cx: &mut Ctx, app: &App, mut y: f32, t: f32) -> f32 {
     y += 30.0;
 
     let list = visible_found(app);
-    y = section(cx, y, "BULUNAN", Some(list.len()), false);
+    y = section(cx, y, t!("BULUNAN", "FOUND"), Some(list.len()), false);
     if list.is_empty() {
-        let msg = if app.scanning { "Aranıyor…" } else { "Henüz yeni aygıt bulunmadı." };
+        let msg = if app.scanning { t!("Aranıyor…", "Searching…") } else { t!("Henüz yeni aygıt bulunmadı.", "No new devices found yet.") };
         cx.g.text(msg, R::new(16.0, y - 4.0, W - 32.0, 22.0), Font::Body, 12.0, Align::Left, FAINT);
         y += 26.0;
     }
@@ -704,7 +709,7 @@ fn found_row(cx: &mut Ctx, app: &App, d: &Device, y: f32) -> f32 {
     let r = R::new(12.0, y, W - 24.0, h);
     cx.g.round(r, 6.0, PANEL);
     kind_icon(cx.g, d.kind, r.x + 12.0, y + 16.0, DIM);
-    let name = if d.name.is_empty() { "Adsız aygıt" } else { d.name.as_str() };
+    let name = if d.name.is_empty() { t!("Adsız aygıt", "Unnamed device") } else { d.name.as_str() };
     let btn_w = 92.0;
     cx.g.text(name, R::new(r.x + 42.0, y + 7.0, r.w - 42.0 - btn_w - 40.0, 20.0), Font::BodyBold, 13.0, Align::Left, TEXT);
     let mut sub = fmt_addr(d.addr);
@@ -720,7 +725,7 @@ fn found_row(cx: &mut Ctx, app: &App, d: &Device, y: f32) -> f32 {
     button(
         cx,
         R::new(r.right() - btn_w - 10.0, y + 11.0, btn_w, 30.0),
-        if busy { "EŞLEŞİYOR" } else { "EŞLEŞTİR" },
+        if busy { t!("EŞLEŞİYOR", "PAIRING") } else { t!("EŞLEŞTİR", "PAIR") },
         if busy { Btn::Disabled } else { Btn::Normal },
         Action::Pair(d.id.clone()),
     );
@@ -783,30 +788,63 @@ fn segmented(cx: &mut Ctx, y: f32, title: &str, sub: &str, opts: &[(u32, &str)],
 
 fn settings_tab(cx: &mut Ctx, app: &App, mut y: f32) -> f32 {
     let s = &app.settings;
-    y = section(cx, y, "GENEL", None, false);
-    y = setting_row(cx, y, "Windows ile başlat", "Oturum açılınca tepside sessizce başlar", s.autostart, Action::Autostart);
+    y = section(cx, y, t!("GENEL", "GENERAL"), None, false);
     y = segmented(
         cx,
         y,
-        "Pil yenileme aralığı",
-        "Yalnızca bağlı aygıtların pili okunur",
-        &[(30, "30 SN"), (60, "1 DK"), (120, "2 DK"), (300, "5 DK")],
+        t!("Dil", "Language"),
+        t!("Arayüz dili / Interface language", "Interface language / Arayüz dili"),
+        &[(0, "TÜRKÇE"), (1, "ENGLISH")],
+        if crate::lang::is_tr() { 0 } else { 1 },
+        Action::Lang,
+    );
+    y = setting_row(cx, y, t!("Windows ile başlat", "Start with Windows"), t!("Oturum açılınca tepside sessizce başlar", "Starts quietly in the tray when you sign in"), s.autostart, Action::Autostart);
+    y = segmented(
+        cx,
+        y,
+        t!("Pil yenileme aralığı", "Battery refresh interval"),
+        t!("Yalnızca bağlı aygıtların pili okunur", "Only connected devices are read"),
+        &t!([(30, "30 SN"), (60, "1 DK"), (120, "2 DK"), (300, "5 DK")], [(30, "30 S"), (60, "1 MIN"), (120, "2 MIN"), (300, "5 MIN")]),
         s.battery_interval,
         Action::BatteryInterval,
     );
     y = segmented(
         cx,
         y,
-        "Tarama süresi",
-        "Tarama bu süre sonunda kendiliğinden durur",
-        &[(15, "15 SN"), (30, "30 SN"), (60, "60 SN")],
+        t!("Tarama süresi", "Scan duration"),
+        t!("Tarama bu süre sonunda kendiliğinden durur", "Scanning stops on its own after this time"),
+        &t!([(15, "15 SN"), (30, "30 SN"), (60, "60 SN")], [(15, "15 S"), (30, "30 S"), (60, "60 S")]),
         s.scan_seconds,
         Action::ScanSecs,
     );
-    y = setting_row(cx, y, "Adsız aygıtları göster", "İsim yayınlamayan aygıtlar da listelenir", s.show_unnamed, Action::Unnamed);
+    y = setting_row(cx, y, t!("Adsız aygıtları göster", "Show unnamed devices"), t!("İsim yayınlamayan aygıtlar da listelenir", "Also list devices that broadcast no name"), s.show_unnamed, Action::Unnamed);
 
     y += 4.0;
-    y = section(cx, y, "YÖNETİCİ İZNİ", None, false);
+    y = section(cx, y, t!("GÜNCELLEME", "UPDATES"), None, false);
+    let card = R::new(12.0, y, W - 24.0, 100.0);
+    cx.g.round(card, 6.0, PANEL);
+    cx.g.text(t!("Otomatik güncelle", "Auto update"), R::new(card.x + 14.0, y + 9.0, card.w - 90.0, 20.0), Font::BodyBold, 13.0, Align::Left, TEXT);
+    let (st, st_err) = app.up_status.clone().unwrap_or_else(|| {
+        (
+            t!(
+                format!("Sürüm {} · GitHub'dan sessizce güncellenir", crate::update::CURRENT),
+                format!("Version {} · updates silently from GitHub", crate::update::CURRENT)
+            ),
+            false,
+        )
+    });
+    cx.g.text(&st, R::new(card.x + 14.0, y + 29.0, card.w - 90.0, 18.0), Font::Body, 11.0, Align::Left, if st_err { RED } else { DIM });
+    toggle(cx, card.right() - 58.0, y + 17.0, s.auto_update, Action::AutoUpdate);
+    button(
+        cx,
+        R::new(card.x + 14.0, y + 58.0, 170.0, 30.0),
+        if app.up_busy { t!("DENETLENİYOR", "CHECKING") } else { t!("ŞİMDİ DENETLE", "CHECK NOW") },
+        if app.up_busy { Btn::Disabled } else { Btn::Normal },
+        Action::CheckUpdate,
+    );
+    y = card.bottom() + 14.0;
+
+    y = section(cx, y, t!("YÖNETİCİ İZNİ", "ADMIN PERMISSION"), None, false);
     let card = R::new(12.0, y, W - 24.0, 150.0);
     let flash = app
         .ui
@@ -816,19 +854,19 @@ fn settings_tab(cx: &mut Ctx, app: &App, mut y: f32) -> f32 {
     cx.g.round(card, 6.0, PANEL);
     cx.g.round_stroke(card, 6.0, if flash { AMBER } else { LINE }, if flash { 1.5 } else { 1.0 });
     let (chip, chip_col) = if app.elevated {
-        ("YÖNETİCİ", LIVE)
+        (t!("YÖNETİCİ", "ADMIN"), LIVE)
     } else if s.admin {
-        ("İZİN BEKLİYOR", AMBER)
+        (t!("İZİN BEKLİYOR", "AWAITING"), AMBER)
     } else {
         ("NORMAL", DIM)
     };
-    cx.g.text("Çalışma modu", R::new(card.x + 14.0, y + 10.0, 150.0, 20.0), Font::BodyBold, 13.0, Align::Left, TEXT);
+    cx.g.text(t!("Çalışma modu", "Run mode"), R::new(card.x + 14.0, y + 10.0, 150.0, 20.0), Font::BodyBold, 13.0, Align::Left, TEXT);
     let cw = cx.g.measure_track(chip, Font::Label, 10.0) + 18.0;
     let chip_r = R::new(card.right() - 14.0 - cw, y + 10.0, cw, 20.0);
     cx.g.round_stroke(chip_r, 10.0, chip_col, 1.0);
     cx.g.track(chip, chip_r, Font::Label, 10.0, Align::Center, chip_col);
     cx.g.para(
-        "Bağlantıyı kesme / yeniden bağlama Windows'ta yönetici izni isteyebilir. İzin verince NooXBT kendini yönetici olarak yeniden başlatır ve öyle kalır.",
+        t!("Bağlantıyı kesme / yeniden bağlama Windows'ta yönetici izni isteyebilir. İzin verince NooXBT kendini yönetici olarak yeniden başlatır ve öyle kalır.", "Disconnecting / reconnecting may need admin rights on Windows. Once allowed, NooXBT restarts itself as admin and stays that way."),
         R::new(card.x + 14.0, y + 38.0, card.w - 28.0, 60.0),
         Font::Body,
         11.5,
@@ -836,20 +874,20 @@ fn settings_tab(cx: &mut Ctx, app: &App, mut y: f32) -> f32 {
         DIM,
     );
     if app.elevated {
-        button(cx, R::new(card.x + 14.0, y + 106.0, 170.0, 30.0), "NORMAL MODA DÖN", Btn::Normal, Action::AdminOff);
+        button(cx, R::new(card.x + 14.0, y + 106.0, 170.0, 30.0), t!("NORMAL MODA DÖN", "BACK TO NORMAL"), Btn::Normal, Action::AdminOff);
     } else {
-        button(cx, R::new(card.x + 14.0, y + 106.0, 130.0, 30.0), "İZİN VER", Btn::Primary, Action::AdminOn);
+        button(cx, R::new(card.x + 14.0, y + 106.0, 130.0, 30.0), t!("İZİN VER", "ALLOW"), Btn::Primary, Action::AdminOn);
     }
     y = card.bottom() + 14.0;
 
-    y = section(cx, y, "HAKKINDA", None, false);
+    y = section(cx, y, t!("HAKKINDA", "ABOUT"), None, false);
     let about = R::new(12.0, y, W - 24.0, 76.0);
     cx.g.round(about, 6.0, PANEL);
     logo(cx.g, about.x + 14.0, y + 16.0, 40.0, AMBER);
-    cx.g.text("NooXBT 1.0.0", R::new(about.x + 66.0, y + 12.0, 170.0, 20.0), Font::Head, 14.0, Align::Left, TEXT);
-    cx.g.text("Geliştiren: NooXRii · NIGHTCREW", R::new(about.x + 66.0, y + 32.0, 200.0, 18.0), Font::Body, 11.0, Align::Left, DIM);
-    cx.g.text(&format!("Bellek: {:.1} MB", crate::util::mem_mb()), R::new(about.x + 66.0, y + 50.0, 170.0, 16.0), Font::Mono, 10.0, Align::Left, FAINT);
-    button(cx, R::new(about.right() - 14.0 - 70.0, y + 23.0, 70.0, 30.0), "ÇIKIŞ", Btn::Danger, Action::Quit);
+    cx.g.text(concat!("NooXBT ", env!("CARGO_PKG_VERSION")), R::new(about.x + 66.0, y + 12.0, 170.0, 20.0), Font::Head, 14.0, Align::Left, TEXT);
+    cx.g.text(t!("Geliştiren: NooXRii · NIGHTCREW", "Developed by NooXRii · NIGHTCREW"), R::new(about.x + 66.0, y + 32.0, 200.0, 18.0), Font::Body, 11.0, Align::Left, DIM);
+    cx.g.text(&t!(format!("Bellek: {:.1} MB", crate::util::mem_mb()), format!("Memory: {:.1} MB", crate::util::mem_mb())), R::new(about.x + 66.0, y + 50.0, 170.0, 16.0), Font::Mono, 10.0, Align::Left, FAINT);
+    button(cx, R::new(about.right() - 14.0 - 70.0, y + 23.0, 70.0, 30.0), t!("ÇIKIŞ", "QUIT"), Btn::Danger, Action::Quit);
     let _ = PI;
     about.bottom() + 4.0
 }

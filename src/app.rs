@@ -15,7 +15,7 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE,
-    NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
+    NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW, NOTIFYICON_VERSION_4, NIF_INFO, NIIF_INFO,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -23,6 +23,7 @@ use crate::bt::{self, Cmd, Device, Ev, RadioInfo};
 use crate::gfx::Gfx;
 use crate::settings::{self, Settings};
 use crate::ui::{self, Action, UiState, CONTENT_H, H, W};
+use crate::update::{self, UpEv};
 use crate::util::{copy_wide, is_elevated, trim_memory};
 
 pub const MSG_CLASS: PCWSTR = w!("NooXBT.Tepsi");
@@ -35,6 +36,10 @@ const TIMER_BATTERY: usize = 10;
 const TIMER_ANIM: usize = 2;
 const TIMER_TICK: usize = 3;
 const TIMER_PAIRED: usize = 4;
+const TIMER_UPDATE: usize = 11;
+/// Otomatik güncelleme denetimi: açılıştan 1 dk sonra, sonra 6 saatte bir
+const UPDATE_FIRST_MS: u32 = 60_000;
+const UPDATE_EVERY_MS: u32 = 6 * 60 * 60 * 1000;
 
 const MENU_OPEN: usize = 1;
 const MENU_RADIO: usize = 2;
@@ -70,6 +75,13 @@ pub struct App {
     tray_added: bool,
     /// --demo: Bluetooth'a dokunmadan örnek verilerle arayüz önizlemesi
     demo: bool,
+    up_tx: Sender<UpEv>,
+    up_rx: Receiver<UpEv>,
+    /// Ayarlar'daki güncelleme satırında gösterilen durum (metin, hata mı)
+    pub up_status: Option<(String, bool)>,
+    pub up_busy: bool,
+    manual_update: bool,
+    pending_update: Option<String>,
 }
 
 static mut APP: *mut App = std::ptr::null_mut();
@@ -120,7 +132,7 @@ fn icon_from_ico(data: &[u8], size: i32) -> HICON {
 
 // ------------------------------------------------------------------ başlatma
 
-pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined: bool, demo: Option<usize>) {
+pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined: bool, demo: Option<usize>, updated: bool) {
     unsafe {
         let cursor = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
         let wc = WNDCLASSEXW {
@@ -168,6 +180,7 @@ pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined:
         let (tx, rx) = bt::spawn(msg_hwnd.0 as isize);
         let sm = GetSystemMetrics(SM_CXSMICON).max(16);
         let settings = Settings::load();
+        let (up_tx, up_rx) = std::sync::mpsc::channel::<UpEv>();
 
         let boxed = Box::new(App {
             hinst,
@@ -194,6 +207,12 @@ pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined:
             anim_on: false,
             tray_added: false,
             demo: demo.is_some(),
+            up_tx,
+            up_rx,
+            up_status: None,
+            up_busy: false,
+            manual_update: false,
+            pending_update: None,
         });
         APP = Box::into_raw(boxed);
         let a = app();
@@ -205,6 +224,16 @@ pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined:
         a.send(Cmd::RefreshRadio);
         a.send(Cmd::RefreshPaired);
         a.restart_battery_timer();
+        SetTimer(Some(msg_hwnd), TIMER_UPDATE, UPDATE_FIRST_MS, None);
+        if updated {
+            a.balloon(
+                t!("NooXBT güncellendi", "NooXBT updated"),
+                &t!(
+                    format!("Yeni sürüm {} kuruldu ve çalışıyor.", update::CURRENT),
+                    format!("Version {} is installed and running.", update::CURRENT)
+                ),
+            );
+        }
 
         // Kurulum sihirbazı "Windows ile başlat"ı seçtiyse ayarı eşitle.
         if !a.settings.autostart && settings::run_registered() {
@@ -219,7 +248,7 @@ pub fn run(hinst: HINSTANCE, open_ui: bool, open_settings: bool, admin_declined:
             });
         }
         if admin_declined {
-            a.toast("Yönetici izni verilmedi — normal modda çalışıyor", true);
+            a.toast(t!("Yönetici izni verilmedi — normal modda çalışıyor", "Admin permission was not given — running in normal mode"), true);
         }
         if open_ui {
             let tab = if open_settings {
@@ -332,15 +361,15 @@ impl App {
 
     fn tooltip(&self) -> String {
         let mut s = String::from(match self.radio {
-            RadioInfo::On => "NooXBT · Bluetooth açık",
-            RadioInfo::Off => "NooXBT · Bluetooth kapalı",
-            RadioInfo::Disabled => "NooXBT · Bluetooth devre dışı",
-            RadioInfo::NoAdapter => "NooXBT · Adaptör yok",
+            RadioInfo::On => t!("NooXBT · Bluetooth açık", "NooXBT · Bluetooth on"),
+            RadioInfo::Off => t!("NooXBT · Bluetooth kapalı", "NooXBT · Bluetooth off"),
+            RadioInfo::Disabled => t!("NooXBT · Bluetooth devre dışı", "NooXBT · Bluetooth disabled"),
+            RadioInfo::NoAdapter => t!("NooXBT · Adaptör yok", "NooXBT · No adapter"),
             RadioInfo::Unknown => "NooXBT",
         });
         for d in self.paired.iter().filter(|d| d.connected) {
             let line = match d.battery {
-                Some(b) => format!("\n{} · %{}", d.name, b),
+                Some(b) => t!(format!("\n{} · %{}", d.name, b), format!("\n{} · {}%", d.name, b)),
                 None => format!("\n{}", d.name),
             };
             if s.encode_utf16().count() + line.encode_utf16().count() > 126 {
@@ -359,6 +388,91 @@ impl App {
                 let _ = Shell_NotifyIconW(NIM_SETVERSION, &nid);
                 self.tray_added = true;
             }
+        }
+    }
+
+    fn balloon(&mut self, title: &str, text: &str) {
+        if !self.tray_added {
+            return;
+        }
+        unsafe {
+            let mut nid = self.nid();
+            nid.uFlags |= NIF_INFO;
+            copy_wide(&mut nid.szInfoTitle, title);
+            copy_wide(&mut nid.szInfo, text);
+            nid.dwInfoFlags = NIIF_INFO;
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
+    }
+
+    // -------------------------------------------------------------- güncelleme
+
+    pub fn check_update(&mut self, manual: bool) {
+        if self.up_busy || self.demo {
+            return;
+        }
+        self.up_busy = true;
+        self.manual_update = manual;
+        update::spawn_check(self.msg_hwnd.0 as isize, self.up_tx.clone());
+    }
+
+    fn on_update(&mut self) {
+        while let Ok(e) = self.up_rx.try_recv() {
+            match e {
+                UpEv::Checking => {
+                    self.up_status = Some((t!("Denetleniyor…", "Checking…").to_string(), false));
+                }
+                UpEv::UpToDate => {
+                    self.up_busy = false;
+                    self.up_status = Some((
+                        t!(
+                            format!("Güncel (v{})", update::CURRENT),
+                            format!("Up to date (v{})", update::CURRENT)
+                        ),
+                        false,
+                    ));
+                }
+                UpEv::Portable(v) => {
+                    self.up_busy = false;
+                    self.up_status = Some((
+                        t!(
+                            format!("v{} çıktı — taşınabilir sürüm, kurulumla güncelleyin", v),
+                            format!("v{} is out — portable copy, update with the installer", v)
+                        ),
+                        false,
+                    ));
+                }
+                UpEv::Downloading(v) => {
+                    self.up_status = Some((t!(format!("v{} indiriliyor…", v), format!("Downloading v{}…", v)), false));
+                }
+                UpEv::Ready(v, path) => {
+                    self.up_busy = false;
+                    self.up_status = Some((
+                        t!(format!("v{} hazır — kuruluyor", v), format!("v{} ready — installing", v)),
+                        false,
+                    ));
+                    // Panel açıkken kullanıcıyı bölme: kapanınca kur. Elle denetimde hemen kur.
+                    if self.ui_hwnd.is_none() || self.manual_update {
+                        self.install_update(path);
+                    } else {
+                        self.pending_update = Some(path);
+                    }
+                }
+                UpEv::Failed(m) => {
+                    self.up_busy = false;
+                    self.up_status = Some((m, true));
+                }
+            }
+        }
+        self.invalidate();
+    }
+
+    fn install_update(&mut self, path: String) {
+        if update::run_installer(&path) {
+            // Kurulum sessiz çalışır, NooXBT'yi kapatıp yeni sürümü açar.
+            self.quit();
+        } else {
+            self.up_status = Some((t!("Kurulum başlatılamadı", "Could not start installer").to_string(), true));
         }
     }
 
@@ -386,14 +500,14 @@ impl App {
     fn tray_menu(&mut self, x: i32, y: i32) {
         unsafe {
             let Ok(menu) = CreatePopupMenu() else { return };
-            let open = crate::util::wide("NooXBT'yi aç");
+            let open = crate::util::wide(t!("NooXBT'yi aç", "Open NooXBT"));
             let radio = crate::util::wide(if self.radio == RadioInfo::On {
-                "Bluetooth'u kapat"
+                t!("Bluetooth'u kapat", "Turn Bluetooth off")
             } else {
-                "Bluetooth'u aç"
+                t!("Bluetooth'u aç", "Turn Bluetooth on")
             });
-            let scan = crate::util::wide("Aygıt tara");
-            let quit = crate::util::wide("Çıkış");
+            let scan = crate::util::wide(t!("Aygıt tara", "Scan for devices"));
+            let quit = crate::util::wide(t!("Çıkış", "Quit"));
             let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN, PCWSTR(open.as_ptr()));
             if self.radio != RadioInfo::NoAdapter {
                 let _ = AppendMenuW(menu, MF_STRING, MENU_RADIO, PCWSTR(radio.as_ptr()));
@@ -531,6 +645,10 @@ impl App {
         self.ui.expanded = None;
         self.ui.confirm = None;
         self.last_hide = Instant::now();
+        if let Some(p) = self.pending_update.take() {
+            self.install_update(p);
+            return;
+        }
         // Pencere kapanınca Direct2D kaynakları bırakıldı; boş sayfaları da geri ver.
         trim_memory();
     }
@@ -681,7 +799,7 @@ impl App {
                 }
                 Ev::Toast(s, err) => self.toast(s, err),
                 Ev::NeedAdmin => {
-                    self.toast("Bu işlem yönetici izni istiyor — Ayarlar'dan izin ver", true);
+                    self.toast(t!("Bu işlem yönetici izni istiyor — Ayarlar'dan izin ver", "This needs admin permission — allow it in Settings"), true);
                     self.ui.tab = 2;
                     self.ui.admin_flash = Some(Instant::now());
                     // yönetici kartına kaydır
@@ -769,7 +887,7 @@ impl App {
             Action::Refresh => {
                 self.send(Cmd::RefreshRadio);
                 self.send(Cmd::RefreshPaired);
-                self.toast("Liste yenilendi", false);
+                self.toast(t!("Liste yenilendi", "List refreshed"), false);
             }
             Action::Scan => {
                 if self.scanning {
@@ -800,9 +918,9 @@ impl App {
                             Some(n) => self.toast(n, false),
                             None => self.toast(
                                 if self.settings.autostart {
-                                    "Windows ile başlayacak"
+                                    t!("Windows ile başlayacak", "Will start with Windows")
                                 } else {
-                                    "Windows ile başlatma kapatıldı"
+                                    t!("Windows ile başlatma kapatıldı", "Start with Windows turned off")
                                 },
                                 false,
                             ),
@@ -836,7 +954,7 @@ impl App {
                     Ok(false) => {
                         self.settings.admin = false;
                         self.settings.save();
-                        self.toast("Yönetici izni verilmedi", true);
+                        self.toast(t!("Yönetici izni verilmedi", "Admin permission was not given"), true);
                     }
                     Err(e) => {
                         self.settings.admin = false;
@@ -856,6 +974,18 @@ impl App {
                 self.quit();
                 settings::relaunch_normal();
             }
+            Action::Lang(v) => {
+                let code = if v == 1 { "en" } else { "tr" };
+                self.settings.lang = code.to_string();
+                self.settings.save();
+                crate::lang::set(code);
+                self.tray_update();
+            }
+            Action::AutoUpdate => {
+                self.settings.auto_update = !self.settings.auto_update;
+                self.settings.save();
+            }
+            Action::CheckUpdate => self.check_update(true),
             Action::Quit => self.quit(),
         }
         self.update_anim();
@@ -863,6 +993,12 @@ impl App {
     }
 
     fn on_tick(&mut self) {
+        // Tarama süresi dolduysa arayüz kendi kapatır (işçi meşgul olsa bile DUR'da kalmasın).
+        if self.scanning && Instant::now() >= self.scan_end + Duration::from_millis(500) {
+            self.scanning = false;
+            self.send(Cmd::StopScan);
+            self.update_anim();
+        }
         if let Some((_, t, _)) = &self.ui.toast {
             if t.elapsed() > Duration::from_secs(4) {
                 self.ui.toast = None;
@@ -927,14 +1063,26 @@ unsafe extern "system" fn msg_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             }
             LRESULT(0)
         }
+        update::WM_APP_UPDATE => {
+            a.on_update();
+            LRESULT(0)
+        }
         WM_APP_SHOW => {
             a.open_window(None, None);
             LRESULT(0)
         }
         WM_TIMER => {
-            if wp.0 == TIMER_BATTERY {
+            if wp.0 == TIMER_BATTERY && !a.scanning {
                 a.send(Cmd::RefreshPaired);
                 a.request_battery();
+            }
+            if wp.0 == TIMER_UPDATE {
+                unsafe {
+                    SetTimer(Some(hwnd), TIMER_UPDATE, UPDATE_EVERY_MS, None);
+                }
+                if a.settings.auto_update {
+                    a.check_update(false);
+                }
             }
             LRESULT(0)
         }
@@ -1099,7 +1247,10 @@ unsafe extern "system" fn ui_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 TIMER_ANIM => a.on_anim(),
                 TIMER_TICK => a.on_tick(),
                 TIMER_PAIRED => {
-                    a.send(Cmd::RefreshPaired);
+                    // Tarama sürerken işçiyi meşgul etme.
+                    if !a.scanning {
+                        a.send(Cmd::RefreshPaired);
+                    }
                 }
                 _ => {}
             }

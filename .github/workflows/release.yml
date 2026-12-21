@@ -1,0 +1,57 @@
+# Yeni sürüm: Cargo.toml'daki sürümü artır, "vX.Y.Z" etiketiyle gönder (git tag v1.2.0 && git push --tags).
+# Bu iş akışı Windows'ta derler, NSIS ile kurulum dosyasını üretir ve GitHub Release'e ekler.
+# NooXBT'nin otomatik güncelleyicisi en son sürümdeki "NooXBT-Setup-*.exe" dosyasını indirir.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sürümü oku / Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            Write-Error "Etiket ($env:GITHUB_REF_NAME) Cargo.toml sürümüyle (v$v) aynı değil"
+            exit 1
+          }
+
+      - name: Derle / Build
+        run: cargo build --release
+
+      - name: NSIS
+        shell: pwsh
+        run: |
+          $m = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $m)) { choco install nsis -y --no-progress; $m = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $m /V2 "/DVERSION=${{ steps.ver.outputs.version }}" installer\NooXBT.nsi
+          Copy-Item target\release\NooXBT.exe dist\NooXBT.exe
+
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: NooXBT ${{ steps.ver.outputs.version }}
+          files: |
+            dist/NooXBT-Setup-${{ steps.ver.outputs.version }}.exe
+            dist/NooXBT.exe
+
+      - name: Yapıt / Artifact
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NooXBT-${{ steps.ver.outputs.version }}
+          path: dist/*.exe

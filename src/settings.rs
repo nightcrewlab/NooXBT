@@ -31,6 +31,10 @@ pub struct Settings {
     pub show_unnamed: bool,
     /// NooXBT'nin bağlantıyı keserken kapattığı servisler: (adres, servis GUID'leri)
     pub disabled: Vec<(u64, Vec<String>)>,
+    /// "tr" / "en"
+    pub lang: String,
+    /// GitHub'dan sessiz otomatik güncelleme
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -42,6 +46,8 @@ impl Default for Settings {
             scan_seconds: 30,
             show_unnamed: false,
             disabled: Vec::new(),
+            lang: crate::lang::system_default().to_string(),
+            auto_update: true,
         }
     }
 }
@@ -72,6 +78,8 @@ impl Settings {
                 }
                 "scan_seconds" => s.scan_seconds = v.parse().unwrap_or(30).clamp(5, 300),
                 "show_unnamed" => s.show_unnamed = v == "1",
+                "lang" => s.lang = if v == "en" { "en".into() } else { "tr".into() },
+                "auto_update" => s.auto_update = v != "0",
                 "disabled" => {
                     for item in v.split(';').filter(|x| !x.is_empty()) {
                         if let Some((a, g)) = item.split_once(':') {
@@ -101,12 +109,14 @@ impl Settings {
             .map(|(a, g)| format!("{:012X}:{}", a, g.join("|")))
             .collect();
         let text = format!(
-            "; NooXBT ayarlari - gelistiren NooXRii\r\nautostart={}\r\nadmin={}\r\nbattery_interval={}\r\nscan_seconds={}\r\nshow_unnamed={}\r\ndisabled={}\r\n",
+            "; NooXBT ayarlari - gelistiren NooXRii\r\nautostart={}\r\nadmin={}\r\nbattery_interval={}\r\nscan_seconds={}\r\nshow_unnamed={}\r\nlang={}\r\nauto_update={}\r\ndisabled={}\r\n",
             self.autostart as u8,
             self.admin as u8,
             self.battery_interval,
             self.scan_seconds,
             self.show_unnamed as u8,
+            self.lang,
+            self.auto_update as u8,
             disabled.join(";")
         );
         let _ = std::fs::write(file(), text);
@@ -276,25 +286,28 @@ pub fn apply_autostart(s: &Settings) -> Result<Option<String>, String> {
             }
             // Görev oluşturulamadıysa Run anahtarına düş.
             run_value_set(true);
-            return Ok(Some("Görev oluşturulamadı, normal başlangıç kullanılıyor".into()));
+            return Ok(Some(t!("Görev oluşturulamadı, normal başlangıç kullanılıyor", "Could not create task, using normal startup").into()));
         }
         if !run_value_set(true) {
-            return Err("Başlangıç kaydı yazılamadı".into());
+            return Err(t!("Başlangıç kaydı yazılamadı", "Could not write startup entry").into());
         }
         if task_exists() && elevated {
             schtasks(&["/Delete", "/F", "/TN", TASK_NAME]);
         }
         if s.admin {
             return Ok(Some(
-                "Açılışta UAC onayı istenecek (yönetici görevi için yönetici modunda tekrar kaydedin)"
-                    .into(),
+                t!(
+                    "Açılışta UAC onayı istenecek (yönetici görevi için yönetici modunda tekrar kaydedin)",
+                    "UAC will ask at sign-in (save again in admin mode to create the admin task)",
+                )
+                .into(),
             ));
         }
         Ok(None)
     } else {
         run_value_set(false);
         if task_exists() && !schtasks(&["/Delete", "/F", "/TN", TASK_NAME]) {
-            return Err("Yönetici görevi silinemedi; yönetici modunda kapatın".into());
+            return Err(t!("Yönetici görevi silinemedi; yönetici modunda kapatın", "Could not delete the admin task; turn it off in admin mode").into());
         }
         Ok(None)
     }
@@ -320,7 +333,7 @@ pub fn relaunch_elevated(tray: bool) -> Result<bool, String> {
         match ShellExecuteExW(&mut info) {
             Ok(()) => Ok(true),
             Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => Ok(false),
-            Err(e) => Err(format!("Yeniden başlatılamadı ({})", e.code().0)),
+            Err(e) => Err(format!("{} ({})", t!("Yeniden başlatılamadı", "Could not restart"), e.code().0)),
         }
     }
 }
