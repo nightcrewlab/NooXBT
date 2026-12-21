@@ -93,10 +93,10 @@ pub enum Cmd {
     StopScan,
     Pair(String),
     Forget(String),
-    /// (id, adres)
-    Disconnect(String, u64),
-    /// (id, adres, önceden kapatılmış servisler)
-    Connect(String, u64, Vec<String>),
+    /// (id, adres, konteyner)
+    Disconnect(String, u64, Option<String>),
+    /// (id, adres, konteyner, eski sürümlerin kapattığı servisler)
+    Connect(String, u64, Option<String>, Vec<String>),
     /// (id, konteyner, le, bağlı)
     Battery(Vec<(String, Option<String>, bool, bool)>),
 }
@@ -546,11 +546,36 @@ fn set_service(radio: &RadioHandle, info: &BLUETOOTH_DEVICE_INFO, g: &windows_co
 
 const ERROR_ACCESS_DENIED: u32 = 5;
 
-fn disconnect(addr: u64, n: &Notifier) -> bool {
+fn radio_off_msg() -> String {
+    t!("Bluetooth kapalı ya da adaptör bulunamadı", "Bluetooth is off or no adapter was found").to_string()
+}
+
+/// Eski sürümlerin (1.1.0 ve öncesi) kapattığı servisleri sessizce geri açar.
+fn restore_services(addr: u64, stored: &[String], n: &Notifier) {
+    if stored.is_empty() {
+        return;
+    }
+    if let Ok(radio) = first_radio() {
+        if let Ok(info) = device_info(&radio, addr) {
+            for g in stored.iter().filter_map(|s| parse_guid(s)) {
+                set_service(&radio, &info, &g, true);
+            }
+        }
+    }
+    n.send(Ev::Services(addr, None));
+}
+
+fn disconnect(addr: u64, container: Option<&str>, n: &Notifier) -> bool {
+    // 1) Ses aygıtları: Windows Ses ayarlarının kullandığı yöntem, hızlı ve izinsiz.
+    if crate::audio::command(addr, container, false) > 0 {
+        n.toast(t!("Bağlantı kesildi", "Disconnected"), false);
+        return true;
+    }
+    // 2) Diğer klasik aygıtlar: servisleri kapat.
     let radio = match first_radio() {
         Ok(r) => r,
         Err(_) => {
-            n.toast(t!("Bluetooth adaptörü açılamadı", "Could not open Bluetooth adapter"), true);
+            n.toast(radio_off_msg(), true);
             return false;
         }
     };
@@ -590,11 +615,18 @@ fn disconnect(addr: u64, n: &Notifier) -> bool {
     true
 }
 
-fn connect(addr: u64, stored: Vec<String>, n: &Notifier) -> bool {
+fn connect(addr: u64, container: Option<&str>, stored: Vec<String>, n: &Notifier) -> bool {
+    restore_services(addr, &stored, n);
+    // 1) Ses aygıtları: Windows'un kendi "Bağlan" komutu.
+    if crate::audio::command(addr, container, true) > 0 {
+        n.toast(t!("Bağlanılıyor… aygıtın açık ve yakında olduğundan emin olun", "Connecting… make sure the device is on and nearby"), false);
+        return true;
+    }
+    // 2) Diğer klasik aygıtlar: servisleri kapatıp açarak Windows'u yeniden bağlanmaya zorla.
     let radio = match first_radio() {
         Ok(r) => r,
         Err(_) => {
-            n.toast(t!("Bluetooth adaptörü açılamadı", "Could not open Bluetooth adapter"), true);
+            n.toast(radio_off_msg(), true);
             return false;
         }
     };
@@ -605,10 +637,7 @@ fn connect(addr: u64, stored: Vec<String>, n: &Notifier) -> bool {
             return false;
         }
     };
-    let guids: Vec<windows_core::GUID> = if !stored.is_empty() {
-        stored.iter().filter_map(|s| parse_guid(s)).collect()
-    } else {
-        // Kayıt yoksa: servisleri kapatıp açarak Windows'u yeniden bağlanmaya zorla.
+    let guids: Vec<windows_core::GUID> = {
         let list = installed_services(&radio, &info);
         for g in &list {
             let r = set_service(&radio, &info, g, false);
@@ -817,6 +846,16 @@ fn stop_watcher(w: &DeviceWatcher) {
 
 // ------------------------------------------------------------------ ana döngü
 
+/// Uzun süren aygıt işlemlerini ayrı iş parçacığında yürütür; radyo komutları beklemez.
+fn job<F: FnOnce() + Send + 'static>(f: F) {
+    std::thread::spawn(move || {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        f();
+    });
+}
+
 fn worker(rx: Receiver<Cmd>, n: Notifier) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -881,36 +920,50 @@ fn worker(rx: Receiver<Cmd>, n: Notifier) {
                 n.send(Ev::Scan(false));
             }
             Cmd::Pair(id) => {
-                n.send(Ev::Busy(id.clone(), true));
-                if pair(&id, &n) {
-                    n.send(Ev::Paired_(id.clone()));
-                }
-                n.send(Ev::Busy(id, false));
-                refresh_paired(&n);
+                let n = n.clone();
+                job(move || {
+                    n.send(Ev::Busy(id.clone(), true));
+                    if pair(&id, &n) {
+                        n.send(Ev::Paired_(id.clone()));
+                    }
+                    n.send(Ev::Busy(id, false));
+                    refresh_paired(&n);
+                });
             }
             Cmd::Forget(id) => {
-                n.send(Ev::Busy(id.clone(), true));
-                forget(&id, &n);
-                n.send(Ev::Busy(id, false));
-                refresh_paired(&n);
+                let n = n.clone();
+                job(move || {
+                    n.send(Ev::Busy(id.clone(), true));
+                    forget(&id, &n);
+                    n.send(Ev::Busy(id, false));
+                    refresh_paired(&n);
+                });
             }
-            Cmd::Disconnect(id, addr) => {
-                n.send(Ev::Busy(id.clone(), true));
-                let ok = disconnect(addr, &n);
-                if ok {
-                    std::thread::sleep(Duration::from_millis(1500));
-                }
-                n.send(Ev::Busy(id, false));
-                refresh_paired(&n);
+            Cmd::Disconnect(id, addr, container) => {
+                let n = n.clone();
+                job(move || {
+                    n.send(Ev::Busy(id.clone(), true));
+                    if disconnect(addr, container.as_deref(), &n) {
+                        std::thread::sleep(Duration::from_millis(1500));
+                    }
+                    n.send(Ev::Busy(id, false));
+                    refresh_paired(&n);
+                });
             }
-            Cmd::Connect(id, addr, stored) => {
-                n.send(Ev::Busy(id.clone(), true));
-                let ok = connect(addr, stored, &n);
-                if ok {
-                    std::thread::sleep(Duration::from_millis(3000));
-                }
-                n.send(Ev::Busy(id, false));
-                refresh_paired(&n);
+            Cmd::Connect(id, addr, container, stored) => {
+                let n = n.clone();
+                job(move || {
+                    n.send(Ev::Busy(id.clone(), true));
+                    if connect(addr, container.as_deref(), stored, &n) {
+                        // Bağlantının oturmasını bekle, ara ara listeyi yenile.
+                        for _ in 0..4 {
+                            std::thread::sleep(Duration::from_millis(1500));
+                            refresh_paired(&n);
+                        }
+                    }
+                    n.send(Ev::Busy(id, false));
+                    refresh_paired(&n);
+                });
             }
             Cmd::Battery(list) => {
                 let mut out = Vec::new();

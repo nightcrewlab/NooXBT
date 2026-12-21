@@ -321,6 +321,10 @@ impl App {
         }
     }
 
+    fn toast_off(&mut self) {
+        self.toast(t!("Önce Bluetooth'u açın", "Turn Bluetooth on first"), true);
+    }
+
     pub fn toast(&mut self, s: impl Into<String>, err: bool) {
         self.ui.toast = Some((s.into(), Instant::now(), err));
         self.invalidate();
@@ -854,15 +858,23 @@ impl App {
             }
             Action::Disconnect(id) => {
                 if let Some(d) = self.device(&id) {
-                    let addr = d.addr;
-                    self.send(Cmd::Disconnect(id, addr));
+                    let (addr, c) = (d.addr, d.container.clone());
+                    if self.radio != RadioInfo::On {
+                        self.toast_off();
+                        return;
+                    }
+                    self.send(Cmd::Disconnect(id, addr, c));
                 }
             }
             Action::Connect(id) => {
                 if let Some(d) = self.device(&id) {
-                    let addr = d.addr;
+                    let (addr, c) = (d.addr, d.container.clone());
+                    if self.radio != RadioInfo::On {
+                        self.toast_off();
+                        return;
+                    }
                     let stored = self.settings.disabled_for(addr);
-                    self.send(Cmd::Connect(id, addr, stored));
+                    self.send(Cmd::Connect(id, addr, c, stored));
                 }
             }
             Action::Forget(id) => {

@@ -4,8 +4,8 @@
 1 24 "nooxbt.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,1,1,0
+PRODUCTVERSION 1,1,1,0
 FILEFLAGSMASK 0x3F
 FILEFLAGS 0x0
 FILEOS 0x40004
@@ -18,12 +18,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "NIGHTCREW"
       VALUE "FileDescription", "NooXBT - Bluetooth tepsi yöneticisi"
-      VALUE "FileVersion", "1.1.0.0"
+      VALUE "FileVersion", "1.1.1.0"
       VALUE "InternalName", "NooXBT"
       VALUE "LegalCopyright", "© 2026 NooXRii · NIGHTCREW"
       VALUE "OriginalFilename", "NooXBT.exe"
       VALUE "ProductName", "NooXBT"
-      VALUE "ProductVersion", "1.1.0"
+      VALUE "ProductVersion", "1.1.1"
     END
   END
   BLOCK "VarFileInfo"

@@ -6,6 +6,7 @@
 #[macro_use]
 mod lang;
 mod app;
+mod audio;
 mod bt;
 mod gfx;
 mod settings;
