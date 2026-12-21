@@ -7,7 +7,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "1.1.0"
+  !define VERSION "1.1.2"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\NooXBT.exe"

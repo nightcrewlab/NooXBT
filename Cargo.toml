@@ -1,6 +1,6 @@
 [package]
 name = "nooxbt"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2021"
 authors = ["NooXRii"]
 description = "NooXBT - Windows 10/11 icin hafif sistem tepsisi Bluetooth yoneticisi"
